@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Card, Empty } from "@/components/Card";
 import { TeamLogo } from "@/components/TeamLogo";
-import { POWER_WEIGHTS, powerRankings, recordPoints, type PowerInput } from "@/lib/derive";
+import { POWER_WEIGHTS, RECENT_GAMES, computeRecord, pointPct, powerRankings, splitOf, splitPoints, type PowerInput } from "@/lib/derive";
 import { fmtYmd, pct1, signed } from "@/lib/format";
-import { getLatestOdds, getLatestStandings, getLatestTeamSeason, getTeamMap } from "@/lib/queries";
+import { getAllFinals, getLatestOdds, getLatestStandings, getLatestTeamSeason, getTeamMap } from "@/lib/queries";
 import { TEAM_ID } from "@/lib/season";
 import { SIM } from "@/lib/simulate";
 import { teamView } from "@/lib/views";
@@ -11,25 +11,25 @@ import { teamView } from "@/lib/views";
 export const metadata: Metadata = { title: "Rankings" };
 
 export default async function RankingsPage() {
-  const [standings, teamSeason, odds, teams] = await Promise.all([getLatestStandings(), getLatestTeamSeason(), getLatestOdds(), getTeamMap()]);
+  const [standings, teamSeason, odds, teams, finals] = await Promise.all([getLatestStandings(), getLatestTeamSeason(), getLatestOdds(), getTeamMap(), getAllFinals()]);
   if (!standings) return <Empty>No standings loaded yet.</Empty>;
   const shares = new Map((teamSeason?.rows ?? []).map((r) => [r.teamId, r.shotsFor != null && r.shotsAgainst != null && r.shotsFor + r.shotsAgainst > 0 ? r.shotsFor / (r.shotsFor + r.shotsAgainst) : null]));
   const inputs: PowerInput[] = standings.rows.map((r) => {
-    const l10 = recordPoints(r.l10);
+    const recent = computeRecord(r.teamId, finals).recent;
     return {
       teamId: r.teamId,
       gamesPlayed: r.gamesPlayed,
-      pointPct: r.pointPctg == null ? (r.gamesPlayed ? r.points / (r.gamesPlayed * 2) : 0) : Number(r.pointPctg),
+      pointPct: r.pointPctg == null ? pointPct(r.points, r.gamesPlayed) : Number(r.pointPctg),
       goalDifferential: r.goalDifferential ?? 0,
       shotShare: shares.get(r.teamId) ?? null,
-      l10Points: l10.points,
-      l10Games: l10.games,
+      recentPoints: splitPoints(splitOf(recent)),
+      recentGames: recent.length,
     };
   });
   const ranked = powerRankings(inputs);
   const standingsBy = new Map(standings.rows.map((r) => [r.teamId, r]));
   const oddsBy = new Map((odds?.rows ?? []).map((r) => [r.teamId, r]));
-  const recordOf = (s: (typeof standings.rows)[number]) => `${s.wins}-${s.losses}-${s.otLosses}-${s.soLosses}`;
+  const recordOf = (s: (typeof standings.rows)[number]) => `${s.regulationWins}-${s.otWins}-${s.otLosses}-${s.losses}`;
 
   return (
     <div className="space-y-4">
@@ -51,7 +51,7 @@ export default async function RankingsPage() {
                 <th className="r">Pts%</th>
                 <th className="r">Goal diff</th>
                 <th className="r">Shots</th>
-                <th className="r">Last 10</th>
+                <th className="r">Last {RECENT_GAMES}</th>
                 <th className="r">Record</th>
                 <th className="r">Standings</th>
                 <th className="r">Playoffs</th>
@@ -93,7 +93,7 @@ export default async function RankingsPage() {
           </table>
         </div>
         <p className="mt-3 text-[11px] text-muted">
-          Score out of 100: points percentage ({POWER_WEIGHTS.points}), goal differential per game scaled from -1.5 to +1.5 ({POWER_WEIGHTS.goalDiff}), share of shots on goal scaled from 40% to 60% ({POWER_WEIGHTS.shots}), points over the last ten games ({POWER_WEIGHTS.form}). The arrow compares with the team&apos;s place in the league standings. Computed here; nothing official about it.
+          Score out of 100: points percentage ({POWER_WEIGHTS.points}), goal differential per game scaled from -1.5 to +1.5 ({POWER_WEIGHTS.goalDiff}), share of shots on goal scaled from 40% to 60% ({POWER_WEIGHTS.shots}), points percentage over the last {RECENT_GAMES} games ({POWER_WEIGHTS.form}). The arrow compares with the team&apos;s place in the league standings. Computed here; nothing official about it.
         </p>
       </Card>
 
@@ -105,12 +105,11 @@ export default async function RankingsPage() {
                 <tr>
                   <th className="r">#</th>
                   <th>Team</th>
-                  <th>Division</th>
+                  <th>Conference</th>
                   <th className="r">Record</th>
                   <th className="r">Proj. pts</th>
                   <th className="r">Playoffs</th>
-                  <th className="r">Bye</th>
-                  <th className="r">Win division</th>
+                  <th className="r">First</th>
                 </tr>
               </thead>
               <tbody>
@@ -129,15 +128,14 @@ export default async function RankingsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="text-muted">{t?.division}</td>
+                      <td className="text-muted">{t?.conference}</td>
                       <td className="r tabular">{s ? recordOf(s) : "—"}</td>
                       <td className="r tabular">
                         {o.projectedPoints ? Number(o.projectedPoints).toFixed(0) : "—"}
                         {s && o.projectedPoints && <span className="ml-1 text-[10px] text-muted">({signed(Math.round(Number(o.projectedPoints)) - s.points)})</span>}
                       </td>
                       <td className="r font-semibold tabular">{pct1(o.madePlayoffs)}</td>
-                      <td className="r tabular">{pct1(o.firstRoundBye)}</td>
-                      <td className="r tabular">{pct1(o.wonDivision)}</td>
+                      <td className="r tabular">{pct1(o.firstSeed)}</td>
                     </tr>
                   );
                 })}
@@ -148,7 +146,7 @@ export default async function RankingsPage() {
           <Empty>No odds yet.</Empty>
         )}
         <p className="mt-3 text-[11px] text-muted">
-          The rest of the season played out {SIM.iterations.toLocaleString("en-US")} times. A team&apos;s strength is its goal differential per game, pulled toward average by {SIM.priorGames} imaginary average games and given random uncertainty each run. Home teams get a small edge and {Math.round(SIM.overtimeRate * 100)}% of games go past regulation, giving the loser a point. Nobody publishes AHL odds, so treat these as a rough guide, especially early in the season.
+          The rest of the season played out {SIM.iterations.toLocaleString("en-US")} times. A team&apos;s strength is its goal differential per game, pulled toward average by {SIM.priorGames} imaginary average games and given random uncertainty each run. Home teams get a small edge and {Math.round(SIM.overtimeRate * 100)}% of games go past regulation, giving the loser a point. Nobody publishes PWHL odds, so treat these as a rough guide, especially early in the season.
         </p>
       </Card>
     </div>

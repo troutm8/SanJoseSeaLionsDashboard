@@ -1,13 +1,13 @@
 import { boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
 
-/** One row per AHL club, from the feed's bootstrap. Keyed by the HockeyTech team id (Barracuda = 405). */
+/** One row per PWHL club, from the feed's bootstrap. Keyed by the HockeyTech team id (Sea Lions = 13). */
 export const teams = pgTable("teams", {
   id: integer("id").primaryKey(),
   abbrev: text("abbrev").notNull(),
-  name: text("name").notNull(), // "San Jose Barracuda"
-  commonName: text("common_name").notNull(), // "Barracuda"
+  name: text("name").notNull(), // "San Jose Sea Lions"
+  commonName: text("common_name").notNull(), // "Sea Lions"
   placeName: text("place_name").notNull(), // "San Jose"
-  division: text("division"), // "Pacific"
+  conference: text("conference"), // "Western"
   logoUrl: text("logo_url"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -57,7 +57,21 @@ export type PenaltySummary = {
 
 export type PeriodLine = { number: number; type: string; label: string; homeGoals: number; awayGoals: number; homeShots: number; awayShots: number };
 export type ShootoutShot = { teamAbbrev: string; playerId: number; shooter: string; goalie: string; scored: boolean; winner: boolean };
-export type TeamGameTotals = { shots: number; goals: number; ppGoals: number; ppOpps: number; pim: number };
+export type TeamGameTotals = {
+  shots: number;
+  goals: number;
+  ppGoals: number;
+  ppOpps: number;
+  pim: number;
+  hits: number;
+  /** Opponents' shots this team blocked, summed from its skaters. */
+  blocks: number;
+  faceoffWins: number;
+  faceoffAttempts: number;
+};
+
+/** A TV or stream listing from the schedule's `broadcasters` field. */
+export type Broadcaster = { name: string; logoUrl: string | null; url: string | null; kind: string };
 
 export type GameSummary = {
   goals: GoalSummary[];
@@ -71,15 +85,15 @@ export type GameSummary = {
 };
 
 /**
- * Every AHL game of the season (schedule and scores for the league scoreboard and standings
- * context). Box scores and play-by-play are loaded for Barracuda games only.
+ * Every PWHL game of the season, preseason included, with box scores and play-by-play for every
+ * finished game.
  */
 export const games = pgTable(
   "games",
   {
     id: integer("id").primaryKey(),
     season: integer("season").notNull(),
-    gameType: integer("game_type").notNull(), // 2 regular, 3 playoffs
+    gameType: integer("game_type").notNull(), // 1 preseason, 2 regular, 3 playoffs
     /** The feed's calendar date for the game, local to the venue. */
     gameDate: date("game_date").notNull(),
     startTimeUtc: timestamp("start_time_utc", { withTimezone: true }),
@@ -89,7 +103,7 @@ export const games = pgTable(
     awayTeamId: integer("away_team_id").notNull().references(() => teams.id),
     homeScore: integer("home_score"),
     awayScore: integer("away_score"),
-    /** Only known from box scores, so only for Barracuda games. */
+    /** Shots on goal, from the box score. */
     homeSog: integer("home_sog"),
     awaySog: integer("away_sog"),
     /** FUT, LIVE or FINAL. */
@@ -107,6 +121,7 @@ export const games = pgTable(
     homeAudioUrl: text("home_audio_url"),
     awayAudioUrl: text("away_audio_url"),
     videoUrl: text("video_url"),
+    broadcasters: jsonb("broadcasters").$type<Broadcaster[]>(),
     summary: jsonb("summary").$type<GameSummary>(),
     boxscoreLoaded: boolean("boxscore_loaded").notNull().default(false),
     pbpLoaded: boolean("pbp_loaded").notNull().default(false),
@@ -129,12 +144,13 @@ export const players = pgTable("players", {
   headshotUrl: text("headshot_url"),
   birthDate: date("birth_date"),
   birthPlace: text("birth_place"),
+  hometown: text("hometown"),
   heightIn: integer("height_in"),
   weightLb: integer("weight_lb"),
   shootsCatches: text("shoots_catches"),
   draft: jsonb("draft").$type<DraftDetails>(),
   career: jsonb("career").$type<CareerRow[]>(),
-  /** True for the current Barracuda roster; cleared when a roster pull no longer lists them. */
+  /** True for the current Sea Lions roster; cleared when a roster pull no longer lists them. */
   onRoster: boolean("on_roster").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -154,6 +170,11 @@ export const gameSkaterStats = pgTable(
     plusMinus: integer("plus_minus"),
     pim: integer("pim"),
     sog: integer("sog"),
+    hits: integer("hits"),
+    blocks: integer("blocks"),
+    faceoffWins: integer("faceoff_wins"),
+    faceoffAttempts: integer("faceoff_attempts"),
+    toiSeconds: integer("toi_seconds"),
   },
   (t) => [primaryKey({ columns: [t.gameId, t.playerId] }), index("gss_player_idx").on(t.playerId), index("gss_team_idx").on(t.teamId)],
 );
@@ -178,8 +199,9 @@ export const gameGoalieStats = pgTable(
 );
 
 /**
- * Shots on goal, including goals, for Barracuda games. The feed has no missed or blocked shots.
- * x and y are rink feet from centre ice (-100..100, -42.5..42.5), converted from the feed's 600 by 300 grid.
+ * Shots on goal (goals included) and blocked shots, for every loaded game. The feed has no missed
+ * shots. x and y are rink feet from centre ice (-100..100, -42.5..42.5), converted from the
+ * feed's 600 by 300 grid; which end each team attacks is not yet calibrated for the PWHL.
  */
 export const gameEvents = pgTable(
   "game_events",
@@ -188,14 +210,20 @@ export const gameEvents = pgTable(
     eventId: integer("event_id").notNull(),
     period: integer("period").notNull(),
     timeInPeriod: text("time_in_period").notNull(),
-    /** goal or shot-on-goal. */
+    /** goal, shot-on-goal or blocked-shot. */
     typeDescKey: text("type_desc_key").notNull(),
+    /** The shooting team. */
     teamId: integer("team_id"),
     x: integer("x"),
     y: integer("y"),
     /** The feed's own flag: did the scorer rate this a quality chance. */
     quality: boolean("quality"),
+    /** Wrist, Slap, Snap, Backhand, Tip; null for the feed's "Default". */
+    shotType: text("shot_type"),
+    /** The shooter. */
     player1Id: integer("player1_id"),
+    /** The blocker, for a blocked shot. */
+    player2Id: integer("player2_id"),
     goalieId: integer("goalie_id"),
   },
   (t) => [primaryKey({ columns: [t.gameId, t.eventId] }), index("ge_type_idx").on(t.typeDescKey), index("ge_player_idx").on(t.player1Id)],
@@ -210,22 +238,21 @@ export const standingsSnapshots = pgTable(
     season: integer("season").notNull(),
     gamesPlayed: integer("games_played").notNull(),
     gamesRemaining: integer("games_remaining"),
-    wins: integer("wins").notNull(),
-    losses: integer("losses").notNull(),
+    /** W-OTW-OTL-L. */
+    regulationWins: integer("regulation_wins").notNull(),
+    otWins: integer("ot_wins").notNull(),
     otLosses: integer("ot_losses").notNull(),
-    soLosses: integer("so_losses").notNull(),
+    losses: integer("losses").notNull(),
     points: integer("points").notNull(),
     pointPctg: numeric("point_pctg", { precision: 7, scale: 6 }),
-    regulationWins: integer("regulation_wins"),
-    regulationPlusOtWins: integer("regulation_plus_ot_wins"),
     goalsFor: integer("goals_for"),
     goalsAgainst: integer("goals_against"),
     goalDifferential: integer("goal_differential"),
-    pim: integer("pim"),
-    home: text("home"), // "4-0-0-1"
+    home: text("home"), // "4-1-0-2"
     road: text("road"),
-    l10: text("l10"),
-    divisionRank: integer("division_rank"),
+    /** "W2", "L1". The feed writes "2W". */
+    streak: text("streak"),
+    conferenceRank: integer("conference_rank"),
     leagueRank: integer("league_rank"),
   },
   (t) => [primaryKey({ columns: [t.date, t.teamId] }), index("standings_team_idx").on(t.teamId)],
@@ -258,6 +285,11 @@ export const skaterSeasonStats = pgTable(
     shootingPct: numeric("shooting_pct", { precision: 6, scale: 2 }),
     shootoutGoals: integer("shootout_goals"),
     shootoutAttempts: integer("shootout_attempts"),
+    hits: integer("hits"),
+    blocks: integer("blocks"),
+    faceoffWins: integer("faceoff_wins"),
+    faceoffAttempts: integer("faceoff_attempts"),
+    toiPerGameSeconds: integer("toi_per_game_seconds"),
   },
   (t) => [primaryKey({ columns: [t.season, t.playerId, t.snapshotDate] }), index("sss_date_idx").on(t.snapshotDate)],
 );
@@ -275,6 +307,7 @@ export const goalieSeasonStats = pgTable(
     wins: integer("wins"),
     losses: integer("losses"),
     otLosses: integer("ot_losses"),
+    soLosses: integer("so_losses"),
     shotsAgainst: integer("shots_against"),
     saves: integer("saves"),
     goalsAgainst: integer("goals_against"),
@@ -286,7 +319,7 @@ export const goalieSeasonStats = pgTable(
   (t) => [primaryKey({ columns: [t.season, t.playerId, t.snapshotDate] }), index("gss2_date_idx").on(t.snapshotDate)],
 );
 
-/** Team season numbers: special teams from the feed, shots summed from the league player tables. */
+/** Team season numbers: special teams from the feed, shots summed from stored box scores. */
 export const teamSeasonStats = pgTable(
   "team_season_stats",
   {
@@ -303,7 +336,6 @@ export const teamSeasonStats = pgTable(
     shGoalsFor: integer("sh_goals_for"),
     shGoalsAgainst: integer("sh_goals_against"),
     shotsFor: integer("shots_for"),
-    /** Faced by goalies, so empty-net shots are missing. */
     shotsAgainst: integer("shots_against"),
   },
   (t) => [primaryKey({ columns: [t.season, t.teamId, t.snapshotDate] })],
@@ -316,14 +348,14 @@ export const oddsSnapshots = pgTable(
     date: date("date").notNull(),
     teamId: integer("team_id").notNull().references(() => teams.id),
     madePlayoffs: numeric("made_playoffs", { precision: 6, scale: 4 }),
-    firstRoundBye: numeric("first_round_bye", { precision: 6, scale: 4 }),
-    wonDivision: numeric("won_division", { precision: 6, scale: 4 }),
+    /** Finished first in the conference, and so picks a first-round opponent. */
+    firstSeed: numeric("first_seed", { precision: 6, scale: 4 }),
     projectedPoints: numeric("projected_points", { precision: 6, scale: 1 }),
   },
   (t) => [primaryKey({ columns: [t.date, t.teamId] })],
 );
 
-/** Barracuda roster moves. The feed has no id, so the text is part of the key. */
+/** League-wide roster moves. The feed has no id, so the text is part of the key. */
 export const transactions = pgTable(
   "transactions",
   {
@@ -332,10 +364,11 @@ export const transactions = pgTable(
     description: text("description").notNull(),
     playerId: integer("player_id"),
     position: text("position"),
+    teamId: integer("team_id").references(() => teams.id),
     /** ADD or DEL. */
     kind: text("kind").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.date, t.playerName, t.description] }), index("tx_date_idx").on(t.date)],
+  (t) => [primaryKey({ columns: [t.date, t.playerName, t.description] }), index("tx_date_idx").on(t.date), index("tx_team_idx").on(t.teamId)],
 );
 
 export const ingestRuns = pgTable("ingest_runs", {

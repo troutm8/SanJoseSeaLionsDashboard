@@ -1,23 +1,23 @@
 /**
  * Ingestion CLI.
  *
- *   pnpm ingest teams                       # the 32 clubs and divisions
- *   pnpm ingest schedule                    # every game of the season, in one call
+ *   pnpm ingest teams                       # the 12 clubs and conferences
+ *   pnpm ingest schedule                    # every game of the season and preseason
  *   pnpm ingest scores                      # live scoreboard for recent and upcoming games
  *   pnpm ingest standings                   # today's standings; the feed has no history
  *   pnpm ingest boxscores [--limit N] [--refresh] [--game ID]
  *   pnpm ingest roster [--enrich]
- *   pnpm ingest transactions                # Barracuda call-ups, loans and signings
+ *   pnpm ingest transactions                # league-wide roster moves
  *   pnpm ingest stats                       # league skaters and goalies, team numbers
  *   pnpm ingest odds [--date D | --from D --to D]   # our own season simulation
- *   pnpm ingest today                       # scores, then new box scores
+ *   pnpm ingest today                       # scores, then new box scores (every game)
  *   pnpm ingest nightly                     # everything that changes daily
  *   pnpm ingest backfill                    # the whole season so far
  */
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { ingestRuns } from "@/db/schema";
-import { SEASON_START, addDays, dateRange, isValidYmd, todayPacific } from "@/lib/season";
+import { SEASON_START, dateRange, isValidYmd, todayPacific } from "@/lib/season";
 import { ingestBoxscores } from "./jobs/boxscores";
 import { log } from "./jobs/common";
 import { ingestOdds } from "./jobs/odds";
@@ -128,8 +128,8 @@ async function main() {
         rows += await step("players", () => enrichPlayers(db));
         rows += await step("transactions", () => ingestTransactions(db));
         rows += await step("stats", () => ingestStats(db));
-        // Odds can be replayed from stored games, so the history starts on opening week.
-        for (const d of dateRange(addDays(SEASON_START, 7), today)) rows += await step(`odds ${d}`, () => ingestOdds(db, d));
+        // Odds can be replayed from stored games, so the history starts on opening night, as nightly runs would have.
+        for (const d of dateRange(SEASON_START, today)) rows += await step(`odds ${d}`, () => ingestOdds(db, d));
         break;
       default:
         throw new Error(`unknown job ${job}`);

@@ -8,7 +8,7 @@ export type TeamView = {
   commonName: string;
   placeName: string;
   logo: string | null;
-  division: string | null;
+  conference: string | null;
 };
 
 export type GameView = {
@@ -50,7 +50,7 @@ export function teamView(t: Team): TeamView {
     commonName: t.commonName,
     placeName: t.placeName,
     logo: t.logoUrl,
-    division: t.division,
+    conference: t.conference,
   };
 }
 

@@ -324,3 +324,41 @@ built, nothing committed.
 Left on purpose for Phase 1: the adapter's PWHL fields, fixtures and their tests, records logic,
 `PLAYOFF_FORMAT`, and code comments that describe AHL behavior. Until then the home page shows
 AHL-shaped labels ("Western Conference Division", W-L-OTL-SOL, "Last 10", "Division race").
+
+**2026-12-06, evening. Phase 1 done: the data layer is PWHL throughout.**
+
+- **Fixtures:** the AHL samples were replaced with 17 real PWHL payloads, among them the Sea
+  Lions' opener (game 367), today's Toronto at Ottawa overtime game (368) and a 2025-26
+  shootout (227, since 2026-27 has had none yet). 61 unit tests, all rewritten for the PWHL.
+- **Records are 3-2-1-0,** W-OTW-OTL-L, in `derive.ts`, the simulation, the points charts and
+  every record string. Streaks count wins and losses only, as the league does. "Last 10"
+  became "last 5" (`RECENT_GAMES`), computed from games, since the PWHL standings have no such
+  column.
+- **Conferences replace divisions** in the schema, the playoff picture (top 4 of 6), the
+  standings page and the simulation, which now reports the odds of finishing first instead of
+  byes and division titles. Overtime rate 0.25, from 2025-26 (30 of 120 games).
+- **Every game's box score and play-by-play** load, preseason included (season 10, stored as
+  game type 1 and hidden). Restored: hits, blocks, faceoffs and ice time per skater and team;
+  blocked shots and shot types as events; broadcasters on games; hometown on players;
+  shootout losses for goalies. Team shots now come from box scores, so they are exact.
+- **Transactions** load league-wide with a team id; the home page shows the Sea Lions' only.
+- **Schema:** one fresh migration replaced the copied AHL one, since nothing had been deployed.
+- **New `pnpm check:data`:** records derived from stored games against the official
+  standings, each final game's shots, goals and blocks against its box score, and the odds
+  summing to four places and one first seed per conference.
+
+Checked: a full backfill takes about 35 seconds (12 teams, 192 games, 17 final, 1,216 events,
+329 players, 25 on the Sea Lions' roster). `check:data` passes: all 12 teams match the
+official standings exactly on every column, points, goals and streak, and all five regular-season
+games are consistent. Six preseason games warn, because the feed's own play-by-play and box
+score differ by a shot or block. Every route renders from real data.
+
+Deviations and findings:
+
+- **Odds history starts on opening night**, not a week in, matching what nightly runs write.
+  On 2026-12-04 every team shows 4 in 6, as it should.
+- **Shot maps show shots on goal only** for now; blocked shots are stored for Phase 3.
+- **The team page lost its penalty-minutes rank,** since the PWHL standings have no PIM column.
+  Phase 3 can rebuild it from box scores, along with hits and faceoffs.
+- **Earliest and latest starts** in the schedule are noon Eastern and 10 p.m. Eastern, so the
+  Phase 5 score-refresh window is 17:00 to 07:59 UTC.

@@ -7,7 +7,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import { computeRecord, finishedGames, rankOf, seasonSeries, splitPoints, splitText, type Split } from "@/lib/derive";
 import { fmtYmd, ordinal, signed } from "@/lib/format";
 import { getFeaturedTeam, getLatestStandings, getLatestTeamSeason, getTeamGames, getTeamMap, getTeamShotEvents } from "@/lib/queries";
-import { TEAM_ID, TEAM_NAME } from "@/lib/season";
+import { POINTS, TEAM_ID, TEAM_NAME } from "@/lib/season";
 import { teamView } from "@/lib/views";
 
 export const metadata: Metadata = { title: "Team" };
@@ -70,18 +70,17 @@ export default async function TeamPage() {
           { label: "Shots for / game", value: perGame(mine.shotsFor, mine.gamesPlayed), fmt: (v) => v.toFixed(1), higherIsBetter: true, all: ts.map((r) => perGame(r.shotsFor, r.gamesPlayed)) },
           { label: "Shots against / game", value: perGame(mine.shotsAgainst, mine.gamesPlayed), fmt: (v) => v.toFixed(1), higherIsBetter: false, all: ts.map((r) => perGame(r.shotsAgainst, r.gamesPlayed)) },
           { label: "Shot share", value: share(mine), fmt: pct, higherIsBetter: true, all: ts.map(share) },
-          { label: "Penalty minutes / game", value: perGame(myRow.pim, myRow.gamesPlayed), fmt: (v) => v.toFixed(1), higherIsBetter: false, all: st.map((r) => perGame(r.pim, r.gamesPlayed)) },
         ]
       : [];
 
   // Goal differential by game, cumulative.
   const diffs = finals.map((g) => (g.homeTeamId === TEAM_ID ? g.homeScore! - g.awayScore! : g.awayScore! - g.homeScore!));
   const cumDiff = diffs.reduce<number[]>((acc, d) => [...acc, (acc[acc.length - 1] ?? 0) + d], []);
-  const cumPts = record.results.reduce<number[]>((acc, o) => [...acc, (acc[acc.length - 1] ?? 0) + (o === "W" ? 2 : o === "L" ? 0 : 1)], []);
+  const cumPts = record.results.reduce<number[]>((acc, o) => [...acc, (acc[acc.length - 1] ?? 0) + POINTS[o]], []);
   const crowds = finals.filter((g) => g.homeTeamId === TEAM_ID && g.attendance);
   const avgCrowd = crowds.length ? Math.round(crowds.reduce((a, g) => a + g.attendance!, 0) / crowds.length) : null;
 
-  const division = [...teamMap.values()].filter((t) => t.division === featured.division && t.id !== TEAM_ID).sort((a, b) => a.name.localeCompare(b.name));
+  const conference = [...teamMap.values()].filter((t) => t.conference === featured.conference && t.id !== TEAM_ID).sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <div className="space-y-4">
@@ -90,7 +89,7 @@ export default async function TeamPage() {
         <div>
           <h1 className="text-2xl font-bold">{featured.name}</h1>
           <p className="text-sm text-muted">
-            {splitText(record)}, {record.points} points · {record.gf} GF, {record.ga} GA ({signed(record.diff)}) · {record.regulationWins} regulation wins
+            {splitText(record)}, {record.points} points · {record.gf} GF, {record.ga} GA ({signed(record.diff)})
             {avgCrowd ? ` · ${avgCrowd.toLocaleString("en-US")} average crowd` : ""}
           </p>
         </div>
@@ -98,7 +97,7 @@ export default async function TeamPage() {
 
       <Card title="Season stats" action={<span className="text-[11px] text-muted">Through {teamSeason?.date ?? "—"}</span>}>
         {stats.length ? <StatRows stats={stats} /> : <Empty>No team stats loaded.</Empty>}
-        <p className="mt-2 text-[11px] text-muted">Shots are summed from the league&apos;s player tables, so a traded player&apos;s shots follow him and empty-net shots against are missing. Ranks are among all 32 teams.</p>
+        <p className="mt-2 text-[11px] text-muted">Shots are summed from the box scores of every game. Ranks are among all {teamMap.size} teams.</p>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -111,7 +110,7 @@ export default async function TeamPage() {
                   ["Road", record.road],
                   ["One-goal games", record.oneGoal],
                   ["Overtime and shootouts", record.overtime],
-                  [`vs ${featured.division}`, record.vsDivision],
+                  [`vs ${featured.conference}`, record.vsConference],
                   ...record.byMonth.map((m) => [fmtYmd(`${m.month}-01`, { month: "long" }), m.split] as [string, Split]),
                 ] as [string, Split][]
               ).map(([label, s]) => (
@@ -144,9 +143,9 @@ export default async function TeamPage() {
             <Empty>Not enough games yet.</Empty>
           )}
         </Card>
-        <Card title={`${featured.division} Division series`}>
+        <Card title={`${featured.conference} Conference series`}>
           <ul className="divide-y divide-line text-sm">
-            {division.map((t) => {
+            {conference.map((t) => {
               const s = seasonSeries(TEAM_ID, t.id, regular);
               const remaining = regular.filter((g) => (g.homeTeamId === t.id || g.awayTeamId === t.id) && g.gameState !== "FINAL").length;
               return (

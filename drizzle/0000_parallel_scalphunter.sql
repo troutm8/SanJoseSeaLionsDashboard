@@ -8,7 +8,9 @@ CREATE TABLE "game_events" (
 	"x" integer,
 	"y" integer,
 	"quality" boolean,
+	"shot_type" text,
 	"player1_id" integer,
+	"player2_id" integer,
 	"goalie_id" integer,
 	CONSTRAINT "game_events_game_id_event_id_pk" PRIMARY KEY("game_id","event_id")
 );
@@ -42,6 +44,11 @@ CREATE TABLE "game_skater_stats" (
 	"plus_minus" integer,
 	"pim" integer,
 	"sog" integer,
+	"hits" integer,
+	"blocks" integer,
+	"faceoff_wins" integer,
+	"faceoff_attempts" integer,
+	"toi_seconds" integer,
 	CONSTRAINT "game_skater_stats_game_id_player_id_pk" PRIMARY KEY("game_id","player_id")
 );
 --> statement-breakpoint
@@ -71,6 +78,7 @@ CREATE TABLE "games" (
 	"home_audio_url" text,
 	"away_audio_url" text,
 	"video_url" text,
+	"broadcasters" jsonb,
 	"summary" jsonb,
 	"boxscore_loaded" boolean DEFAULT false NOT NULL,
 	"pbp_loaded" boolean DEFAULT false NOT NULL,
@@ -88,6 +96,7 @@ CREATE TABLE "goalie_season_stats" (
 	"wins" integer,
 	"losses" integer,
 	"ot_losses" integer,
+	"so_losses" integer,
 	"shots_against" integer,
 	"saves" integer,
 	"goals_against" integer,
@@ -113,8 +122,7 @@ CREATE TABLE "odds_snapshots" (
 	"date" date NOT NULL,
 	"team_id" integer NOT NULL,
 	"made_playoffs" numeric(6, 4),
-	"first_round_bye" numeric(6, 4),
-	"won_division" numeric(6, 4),
+	"first_seed" numeric(6, 4),
 	"projected_points" numeric(6, 1),
 	CONSTRAINT "odds_snapshots_date_team_id_pk" PRIMARY KEY("date","team_id")
 );
@@ -129,6 +137,7 @@ CREATE TABLE "players" (
 	"headshot_url" text,
 	"birth_date" date,
 	"birth_place" text,
+	"hometown" text,
 	"height_in" integer,
 	"weight_lb" integer,
 	"shoots_catches" text,
@@ -161,6 +170,11 @@ CREATE TABLE "skater_season_stats" (
 	"shooting_pct" numeric(6, 2),
 	"shootout_goals" integer,
 	"shootout_attempts" integer,
+	"hits" integer,
+	"blocks" integer,
+	"faceoff_wins" integer,
+	"faceoff_attempts" integer,
+	"toi_per_game_seconds" integer,
 	CONSTRAINT "skater_season_stats_season_player_id_snapshot_date_pk" PRIMARY KEY("season","player_id","snapshot_date")
 );
 --> statement-breakpoint
@@ -170,22 +184,19 @@ CREATE TABLE "standings_snapshots" (
 	"season" integer NOT NULL,
 	"games_played" integer NOT NULL,
 	"games_remaining" integer,
-	"wins" integer NOT NULL,
-	"losses" integer NOT NULL,
+	"regulation_wins" integer NOT NULL,
+	"ot_wins" integer NOT NULL,
 	"ot_losses" integer NOT NULL,
-	"so_losses" integer NOT NULL,
+	"losses" integer NOT NULL,
 	"points" integer NOT NULL,
 	"point_pctg" numeric(7, 6),
-	"regulation_wins" integer,
-	"regulation_plus_ot_wins" integer,
 	"goals_for" integer,
 	"goals_against" integer,
 	"goal_differential" integer,
-	"pim" integer,
 	"home" text,
 	"road" text,
-	"l10" text,
-	"division_rank" integer,
+	"streak" text,
+	"conference_rank" integer,
 	"league_rank" integer,
 	CONSTRAINT "standings_snapshots_date_team_id_pk" PRIMARY KEY("date","team_id")
 );
@@ -214,7 +225,7 @@ CREATE TABLE "teams" (
 	"name" text NOT NULL,
 	"common_name" text NOT NULL,
 	"place_name" text NOT NULL,
-	"division" text,
+	"conference" text,
 	"logo_url" text,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -225,6 +236,7 @@ CREATE TABLE "transactions" (
 	"description" text NOT NULL,
 	"player_id" integer,
 	"position" text,
+	"team_id" integer,
 	"kind" text NOT NULL,
 	CONSTRAINT "transactions_date_player_name_description_pk" PRIMARY KEY("date","player_name","description")
 );
@@ -240,6 +252,7 @@ ALTER TABLE "odds_snapshots" ADD CONSTRAINT "odds_snapshots_team_id_teams_id_fk"
 ALTER TABLE "players" ADD CONSTRAINT "players_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "standings_snapshots" ADD CONSTRAINT "standings_snapshots_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "team_season_stats" ADD CONSTRAINT "team_season_stats_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ge_type_idx" ON "game_events" USING btree ("type_desc_key");--> statement-breakpoint
 CREATE INDEX "ge_player_idx" ON "game_events" USING btree ("player1_id");--> statement-breakpoint
 CREATE INDEX "ggs_player_idx" ON "game_goalie_stats" USING btree ("player_id");--> statement-breakpoint
@@ -251,4 +264,5 @@ CREATE INDEX "games_away_idx" ON "games" USING btree ("away_team_id");--> statem
 CREATE INDEX "gss2_date_idx" ON "goalie_season_stats" USING btree ("snapshot_date");--> statement-breakpoint
 CREATE INDEX "sss_date_idx" ON "skater_season_stats" USING btree ("snapshot_date");--> statement-breakpoint
 CREATE INDEX "standings_team_idx" ON "standings_snapshots" USING btree ("team_id");--> statement-breakpoint
-CREATE INDEX "tx_date_idx" ON "transactions" USING btree ("date");
+CREATE INDEX "tx_date_idx" ON "transactions" USING btree ("date");--> statement-breakpoint
+CREATE INDEX "tx_team_idx" ON "transactions" USING btree ("team_id");

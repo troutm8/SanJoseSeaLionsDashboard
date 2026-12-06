@@ -11,6 +11,7 @@
  */
 import { z } from "zod";
 import { fetchText } from "../http";
+import type { Broadcaster } from "@/db/schema";
 import { SEASON, TEAM_ID } from "@/lib/season";
 
 export const HOCKEYTECH_BASE = (process.env.HOCKEYTECH_BASE ?? "https://lscluster.hockeytech.com/feed/index.php").replace(/\/$/, "");
@@ -76,15 +77,16 @@ export const bootstrapSchema = z.object({
   teamsNoAll: z.array(z.object({ id: num, name: z.string(), nickname: z.string(), team_code: z.string(), division_id: z.string(), logo: z.string().optional() })),
 });
 
+/** The feed calls the PWHL's two conferences "divisions": "Western Conference" becomes "Western". */
 export function teamsOf(b: z.infer<typeof bootstrapSchema>) {
-  const divisions = new Map(b.divisions.map((d) => [d.id, d.name.replace(/ Division$/, "")]));
+  const conferences = new Map(b.divisions.map((d) => [d.id, d.name.replace(/ (Conference|Division)$/, "")]));
   return b.teamsNoAll.map((t) => ({
     id: t.id,
     abbrev: t.team_code,
     name: t.name,
     commonName: t.nickname,
     placeName: t.name.endsWith(t.nickname) ? t.name.slice(0, -t.nickname.length).trim() : t.name,
-    division: divisions.get(t.division_id) ?? null,
+    conference: conferences.get(t.division_id) ?? null,
     logoUrl: t.logo ?? `${ASSETS}/logos/50x50/${t.id}.png`,
   }));
 }
@@ -115,6 +117,8 @@ export type FeedGame = {
   homeAudioUrl: string | null;
   awayAudioUrl: string | null;
   videoUrl: string | null;
+  /** Null from the scorebar, which does not list them; the schedule always does. */
+  broadcasters: Broadcaster[] | null;
 };
 
 /** 1 not started, 4 final. Anything between is treated as in progress. */
@@ -150,6 +154,16 @@ function periodTypeOf(period: number | null, shortName?: string | null): string 
   return period > 3 ? "OT" : "REG";
 }
 
+const broadcasterRow = z.object({ name: z.string(), logo_url: strOpt, url: strOpt });
+/** `{ home_video: [...], home_video_fr: [...] }`, or an empty array when nobody carries the game. */
+const broadcastersField = z
+  .union([z.record(z.string(), z.array(broadcasterRow)), z.array(z.unknown())])
+  .nullable()
+  .optional()
+  .transform((b): Broadcaster[] =>
+    b && !Array.isArray(b) ? Object.entries(b).flatMap(([kind, list]) => list.map((x) => ({ name: x.name, logoUrl: x.logo_url, url: x.url, kind }))) : [],
+  );
+
 export const scheduleGame = z.object({
   game_id: num,
   season_id: num,
@@ -173,6 +187,7 @@ export const scheduleGame = z.object({
   home_audio_url: strOpt,
   visiting_audio_url: strOpt,
   flo_core_event_id: strOpt,
+  broadcasters: broadcastersField,
 });
 
 export function fromSchedule(g: z.infer<typeof scheduleGame>): FeedGame {
@@ -202,6 +217,7 @@ export function fromSchedule(g: z.infer<typeof scheduleGame>): FeedGame {
     homeAudioUrl: g.home_audio_url,
     awayAudioUrl: g.visiting_audio_url,
     videoUrl: g.flo_core_event_id ? `https://flohockey.tv/events/${g.flo_core_event_id}` : null,
+    broadcasters: g.broadcasters,
   };
 }
 
@@ -255,6 +271,7 @@ export function fromScorebar(g: ScorebarGame): FeedGame {
     homeAudioUrl: g.HomeAudioUrl,
     awayAudioUrl: g.VisitorAudioUrl,
     videoUrl: g.FloHockeyUrl,
+    broadcasters: null,
   };
 }
 
@@ -263,26 +280,33 @@ export const scorebarSchema = z.object({ SiteKit: z.object({ Scorebar: z.array(s
 
 // ----- standings and team stats -------------------------------------------------------
 
+/** W-OTW-OTL-L as the league prints it: regulation wins, "non-regulation" wins and losses, regulation losses. */
 const standingsRow = z.object({
   team_code: z.string(),
   name: z.string(),
   games_played: num,
   games_remaining: numOpt,
-  wins: num,
+  regulation_wins: num,
+  non_reg_wins: num,
+  non_reg_losses: num,
   losses: num,
-  ot_losses: num,
-  shootout_losses: num,
   points: num,
   percentage: numOpt,
-  regulation_wins: numOpt,
-  row: numOpt,
   goals_for: numOpt,
   goals_against: numOpt,
-  penalty_minutes: numOpt,
-  past_10: strOpt,
+  /** "2W", "1L", or "" before a first game. */
+  streak_wl: strOpt,
+  /** Place in the conference. */
   rank: numOpt,
   overall_rank: numOpt,
 });
+export type StandingsFeedRow = z.infer<typeof standingsRow>;
+
+/** The feed's "2W" as "W2", the way the rest of the site writes streaks. */
+export function streakOf(s: string | null): string | null {
+  const m = s?.match(/^(\d+)([WL])$/);
+  return m ? `${m[2]}${m[1]}` : null;
+}
 export const standingsSchema = tableOf(standingsRow);
 
 /** "25.9%" to 0.259. */
@@ -329,6 +353,12 @@ const skaterRow = z.object({
   shooting_percentage: numOpt,
   shootout_goals: numOpt,
   shootout_attempts: numOpt,
+  // Only in the standard table; the expanded one has the goal types above instead.
+  hits: numOpt,
+  shots_blocked_by_player: numOpt,
+  faceoff_attempts: numOpt,
+  faceoff_wins: numOpt,
+  ice_time_per_game_avg: strOpt,
 });
 export const skatersSchema = tableOf(skaterRow);
 export type SkaterRow = z.infer<typeof skaterRow>;
@@ -349,6 +379,7 @@ const goalieRow = z.object({
   wins: numOpt,
   losses: numOpt,
   ot_losses: numOpt,
+  shootout_losses: numOpt,
 });
 export const goaliesSchema = tableOf(goalieRow);
 export type GoalieRow = z.infer<typeof goalieRow>;
@@ -360,17 +391,17 @@ const rosterRow = z.object({
   tp_jersey_number: numOpt,
   shoots: strOpt,
   catches: strOpt,
-  height_hyphenated: strOpt,
-  w: numOpt,
+  /** `5'5"`. The PWHL roster has no weight. */
+  h: strOpt,
   birthdate: strOpt,
-  birthplace: strOpt,
+  hometown: strOpt,
 });
 export const rosterSchema = z.object({ roster: tableOf(rosterRow) });
 export type RosterRow = z.infer<typeof rosterRow>;
 
-/** "6-1" to 73. */
+/** `5'5"`, "5-7\"" and "6-1" to inches. */
 export function heightInches(h: string | null | undefined): number | null {
-  const m = h?.match(/^(\d+)-(\d+)$/);
+  const m = h?.match(/^(\d+)['-](\d+)"?$/);
   return m ? Number(m[1]) * 12 + Number(m[2]) : null;
 }
 
@@ -389,12 +420,12 @@ const careerRow = z.object({
 });
 const draftRow = z.object({ draft_league: strOpt, draft_team: strOpt, draft_year: numOpt, draft_round: numOpt, draft_rank: numOpt });
 export const playerSchema = z.object({
-  info: z.object({ firstName: z.string(), lastName: z.string(), profileImage: strOpt }).loose(),
+  info: z.object({ firstName: z.string(), lastName: z.string(), profileImage: strOpt, birthPlace: strOpt }).loose(),
   careerStats: tableOf(careerRow),
   draftInfo: tableOf(draftRow).catch([]),
 });
 
-const transactionRow = z.object({ transaction_date: z.string(), player_name: z.string(), transaction_type: z.string(), transaction: z.string() });
+const transactionRow = z.object({ transaction_date: z.string(), player_name: z.string(), team_name: z.string(), transaction_type: z.string(), transaction: z.string() });
 export const transactionsSchema = tableOf(transactionRow);
 
 /** "Libor Hájek (D)" to name and position. */
@@ -412,7 +443,19 @@ const period = z.object({ id: z.string(), shortName: strOpt, longName: strOpt })
 
 const skaterLine = z.object({
   info: person,
-  stats: z.object({ goals: numOpt, assists: numOpt, points: numOpt, penaltyMinutes: numOpt, plusMinus: numOpt, shots: numOpt }),
+  stats: z.object({
+    goals: numOpt,
+    assists: numOpt,
+    points: numOpt,
+    penaltyMinutes: numOpt,
+    plusMinus: numOpt,
+    shots: numOpt,
+    hits: numOpt,
+    blockedShots: numOpt,
+    faceoffAttempts: numOpt,
+    faceoffWins: numOpt,
+    toi: strOpt,
+  }),
   starting: flag,
 });
 const goalieLine = z.object({
@@ -422,7 +465,7 @@ const goalieLine = z.object({
 });
 const summarySide = z.object({
   info: teamRef.extend({ name: z.string().optional() }),
-  stats: z.object({ shots: numOpt, goals: numOpt, powerPlayGoals: numOpt, powerPlayOpportunities: numOpt, penaltyMinuteCount: numOpt }),
+  stats: z.object({ shots: numOpt, goals: numOpt, powerPlayGoals: numOpt, powerPlayOpportunities: numOpt, penaltyMinuteCount: numOpt, hits: numOpt, faceoffAttempts: numOpt, faceoffWins: numOpt }),
   media: z.object({ audioUrl: strOpt, videoUrl: strOpt }).optional(),
   skaters: z.array(skaterLine),
   goalies: z.array(goalieLine),
@@ -481,29 +524,34 @@ export const gameSummarySchema = z.object({
 });
 export type GameSummaryFeed = z.infer<typeof gameSummarySchema>;
 
-const pbpShot = z.object({
-  event: z.literal("shot"),
-  details: z.object({
-    shooter: person,
-    /** An empty-net shot has a goalie object with null names. */
-    goalie: z.object({ id: numOpt }).nullable().optional(),
-    shooterTeamId: num,
-    period,
-    time: z.string(),
-    isGoal: z.boolean(),
-    shotQuality: strOpt,
-    xLocation: numOpt,
-    yLocation: numOpt,
-  }),
-});
-/** Only shots are stored: goals appear twice in the feed, as a shot with isGoal and again as a goal event. */
+const shotFields = {
+  shooter: person,
+  /** An empty-net shot has a goalie object with null names. */
+  goalie: z.object({ id: numOpt }).nullable().optional(),
+  shooterTeamId: num,
+  period,
+  time: z.string(),
+  shotQuality: strOpt,
+  shotType: strOpt,
+  xLocation: numOpt,
+  yLocation: numOpt,
+};
+const pbpShot = z.object({ event: z.literal("shot"), details: z.object({ ...shotFields, isGoal: z.boolean() }) });
+/** The scorer sometimes records a block without the blocker: id 0 and null names, as with an empty net. */
+const pbpBlocked = z.object({ event: z.literal("blocked_shot"), details: z.object({ ...shotFields, blocker: z.object({ id: numOpt }).nullable().optional() }) });
+
+/**
+ * Shots on goal and blocked shots. Goals appear twice in the feed, as a shot with isGoal and again
+ * as a goal event, so only the shot is kept. Hits and faceoffs are counted in the box score.
+ */
+export type PbpShot = z.infer<typeof pbpShot> | z.infer<typeof pbpBlocked>;
 export const playByPlaySchema = z.array(z.object({ event: z.string() }).loose()).transform((events) =>
-  events.flatMap((e) => {
-    if (e.event !== "shot") return [];
-    return [pbpShot.parse(e)];
+  events.flatMap((e): PbpShot[] => {
+    if (e.event === "shot") return [pbpShot.parse(e)];
+    if (e.event === "blocked_shot") return [pbpBlocked.parse(e)];
+    return [];
   }),
 );
-export type PbpShot = z.infer<typeof pbpShot>;
 
 // ----- fetchers -----------------------------------------------------------------------
 
@@ -525,17 +573,18 @@ export async function fetchScorebar(daysBack = 2, daysAhead = 1) {
 }
 
 export async function fetchStandings(context: "overall" | "home" | "visiting", season = SEASON) {
-  return standingsSchema.parse(await feed({ feed: "statviewfeed", view: "teams", groupTeamsBy: "division", context, season, special: "false" }));
+  return standingsSchema.parse(await feed({ feed: "statviewfeed", view: "teams", groupTeamsBy: "conference", context, season, special: "false" }));
 }
 
 export async function fetchSpecialTeams(season = SEASON) {
-  return specialTeamsSchema.parse(await feed({ feed: "statviewfeed", view: "teams", groupTeamsBy: "division", context: "overall", season, special: "true" }));
+  return specialTeamsSchema.parse(await feed({ feed: "statviewfeed", view: "teams", groupTeamsBy: "conference", context: "overall", season, special: "true" }));
 }
 
 const playersParams = (season: number) => ({ feed: "statviewfeed", view: "players", season, team: "all", rookies: 0, rosterstatus: "undefined", first: 0, limit: 2000 });
 
-export async function fetchSkaters(season = SEASON) {
-  return skatersSchema.parse(await feed({ ...playersParams(season), position: "skaters", statsType: "expanded", sort: "points", order_direction: "DESC" }));
+/** One table per stats type: "expanded" has goal types and shootouts, "standard" hits, blocks, faceoffs and ice time. */
+export async function fetchSkaters(season = SEASON, statsType: "expanded" | "standard" = "expanded") {
+  return skatersSchema.parse(await feed({ ...playersParams(season), position: "skaters", statsType, sort: "points", order_direction: "DESC" }));
 }
 
 export async function fetchGoalies(season = SEASON) {
@@ -550,8 +599,9 @@ export async function fetchPlayer(playerId: number, teamId = TEAM_ID, season = S
   return playerSchema.parse(await feed({ feed: "statviewfeed", view: "player", player_id: playerId, season_id: season, team_id: teamId, statsType: "standard" }));
 }
 
-export async function fetchTransactions(teamId = TEAM_ID, season = SEASON) {
-  return transactionsSchema.parse(await feed({ feed: "statviewfeed", view: "transactions", season, team_id: teamId }));
+/** League-wide. Pass a team to filter: the parameter is `team_id`; `team` is silently ignored. */
+export async function fetchTransactions(season = SEASON, teamId?: number) {
+  return transactionsSchema.parse(await feed({ feed: "statviewfeed", view: "transactions", season, ...(teamId ? { team_id: teamId } : {}) }));
 }
 
 export const gameSummaryParams = (gameId: number) => ({ feed: "statviewfeed", view: "gameSummary", game_id: gameId });

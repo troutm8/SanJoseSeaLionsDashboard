@@ -1,7 +1,6 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { gameEvents, gameGoalieStats, gameSkaterStats, games, players, type GameSummary, type GoalSummary, type PenaltySummary } from "@/db/schema";
-import { TEAM_ID } from "@/lib/season";
 import * as ht from "../sources/hockeytech";
 import { log, numStr, toiSeconds } from "./common";
 
@@ -64,6 +63,10 @@ export function summaryOf(s: ht.GameSummaryFeed): GameSummary {
     ppGoals: side.stats.powerPlayGoals ?? 0,
     ppOpps: side.stats.powerPlayOpportunities ?? 0,
     pim: side.stats.penaltyMinuteCount ?? 0,
+    hits: side.stats.hits ?? 0,
+    blocks: side.skaters.reduce((a, p) => a + (p.stats.blockedShots ?? 0), 0),
+    faceoffWins: side.stats.faceoffWins ?? 0,
+    faceoffAttempts: side.stats.faceoffAttempts ?? 0,
   });
   const so = s.shootoutDetails;
   return {
@@ -118,17 +121,21 @@ export function rinkCoords(x: number | null, y: number | null): { x: number | nu
 }
 
 export function eventRow(gameId: number, eventId: number, e: ht.PbpShot) {
+  const blocked = e.event === "blocked_shot";
   const d = e.details;
   return {
     gameId,
     eventId,
     period: Number(d.period.id),
     timeInPeriod: d.time,
-    typeDescKey: d.isGoal ? "goal" : "shot-on-goal",
+    typeDescKey: blocked ? "blocked-shot" : e.details.isGoal ? "goal" : "shot-on-goal",
     teamId: d.shooterTeamId,
     ...rinkCoords(d.xLocation, d.yLocation),
+    // "Quality on net", "Non quality goal", "Quality blocked" and so on.
     quality: d.shotQuality == null ? null : !/^non/i.test(d.shotQuality),
+    shotType: d.shotType && d.shotType !== "Default" ? d.shotType : null,
     player1Id: d.shooter.id,
+    player2Id: blocked ? e.details.blocker?.id || null : null,
     goalieId: d.goalie?.id || null,
   };
 }
@@ -170,6 +177,11 @@ export async function loadGame(db: Db, gameId: number): Promise<void> {
       plusMinus: s.stats.plusMinus,
       pim: s.stats.penaltyMinutes,
       sog: s.stats.shots,
+      hits: s.stats.hits,
+      blocks: s.stats.blockedShots,
+      faceoffWins: s.stats.faceoffWins,
+      faceoffAttempts: s.stats.faceoffAttempts,
+      toiSeconds: toiSeconds(s.stats.toi),
     }));
     if (skaters.length) await db.insert(gameSkaterStats).values(skaters);
     // The dressed backup is listed too, with no ice time.
@@ -213,10 +225,9 @@ export async function loadGame(db: Db, gameId: number): Promise<void> {
     .where(eq(games.id, gameId));
 }
 
-/** Load every finished featured-team game that lacks a box score. */
-export async function ingestBoxscores(db: Db, opts: { limit?: number; refresh?: boolean; game?: number; teamId?: number } = {}): Promise<number> {
-  const teamId = opts.teamId ?? TEAM_ID;
-  const conds = [eq(games.gameState, "FINAL"), or(eq(games.homeTeamId, teamId), eq(games.awayTeamId, teamId))!];
+/** Load every finished game, preseason included, that lacks a box score. */
+export async function ingestBoxscores(db: Db, opts: { limit?: number; refresh?: boolean; game?: number } = {}): Promise<number> {
+  const conds = [eq(games.gameState, "FINAL")];
   if (opts.game) conds.push(eq(games.id, opts.game));
   else if (!opts.refresh) conds.push(eq(games.boxscoreLoaded, false));
   const pending = await db

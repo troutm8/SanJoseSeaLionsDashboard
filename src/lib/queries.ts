@@ -178,13 +178,16 @@ export async function getLatestTeamSeason(season = SEASON) {
 }
 
 /** Shots and goals across every stored game a team was in, for season shot maps. */
+/** Shot maps show shots on goal; blocked shots are stored too. */
+const ON_GOAL = ["goal", "shot-on-goal"];
+
 export async function getTeamShotEvents(teamId = TEAM_ID) {
   const d = await db();
   return d
     .select({ e: gameEvents, gameDate: games.gameDate })
     .from(gameEvents)
     .innerJoin(games, eq(games.id, gameEvents.gameId))
-    .where(and(eq(games.gameType, 2), or(eq(games.homeTeamId, teamId), eq(games.awayTeamId, teamId))))
+    .where(and(eq(games.gameType, 2), inArray(gameEvents.typeDescKey, ON_GOAL), or(eq(games.homeTeamId, teamId), eq(games.awayTeamId, teamId))))
     .orderBy(games.gameDate, gameEvents.eventId);
 }
 
@@ -195,7 +198,7 @@ export async function getPlayerShotEvents(playerId: number) {
     .select({ e: gameEvents, gameDate: games.gameDate })
     .from(gameEvents)
     .innerJoin(games, eq(games.id, gameEvents.gameId))
-    .where(eq(gameEvents.player1Id, playerId))
+    .where(and(eq(gameEvents.player1Id, playerId), inArray(gameEvents.typeDescKey, ON_GOAL)))
     .orderBy(games.gameDate, gameEvents.eventId);
 }
 
@@ -205,10 +208,15 @@ export async function getTeamPlayers(teamId = TEAM_ID) {
   return d.select().from(players).where(eq(players.teamId, teamId)).orderBy(desc(players.onRoster), players.lastName);
 }
 
-export async function getTransactions(limit?: number) {
+/** League-wide roster moves, newest first, or one team's. */
+export async function getTransactions(opts: { limit?: number; teamId?: number } = {}) {
   const d = await db();
-  const q = d.select().from(transactions).orderBy(desc(transactions.date), transactions.playerName);
-  return limit ? q.limit(limit) : q;
+  const q = d
+    .select()
+    .from(transactions)
+    .where(opts.teamId ? eq(transactions.teamId, opts.teamId) : undefined)
+    .orderBy(desc(transactions.date), transactions.playerName);
+  return opts.limit ? q.limit(opts.limit) : q;
 }
 
 /** Which of these ids have a player page. */

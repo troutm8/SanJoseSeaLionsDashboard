@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Card, Empty } from "@/components/Card";
 import { ListenLinks } from "@/components/ListenLinks";
 import { TeamLogo } from "@/components/TeamLogo";
-import { outcomeFor, type Outcome } from "@/lib/derive";
+import { outcomeFor, splitOf, splitText, type Outcome } from "@/lib/derive";
 import { finalSuffix, fmtTime, fmtYmd } from "@/lib/format";
 import { getFeaturedTeam, getTeamGames } from "@/lib/queries";
 import { TEAM_ID, statusOf, todayPacific } from "@/lib/season";
@@ -20,18 +20,12 @@ export default async function SchedulePage() {
   const list = games;
 
   // Running record after each regular-season game.
-  let w = 0;
-  let l = 0;
-  let otl = 0;
-  let sol = 0;
+  const seen: Outcome[] = [];
   const rows = list.map((g) => {
     const status = statusOf(g.gameState);
     const o: Outcome | null = g.gameType === 2 && status === "final" ? outcomeFor(TEAM_ID, g) : null;
-    if (o === "W") w++;
-    else if (o === "L") l++;
-    else if (o === "OTL") otl++;
-    else if (o === "SOL") sol++;
-    return { g, status, o, rec: o ? `${w}-${l}-${otl}-${sol}` : null };
+    if (o) seen.push(o);
+    return { g, status, o, rec: o ? splitText(splitOf(seen)) : null };
   });
   const months = new Map<string, typeof rows>();
   for (const r of rows) {
@@ -83,7 +77,7 @@ export default async function SchedulePage() {
                       <td>
                         {status === "final" ? (
                           <Link href={`/games/${g.id}`} className="hover:underline">
-                            <span className={`font-semibold ${o === "W" ? "text-win" : o === "L" ? "text-loss" : "text-otl"}`}>{o ?? "F"}</span>{" "}
+                            <span className={`font-semibold ${o === "W" || o === "OTW" ? "text-win" : o === "L" ? "text-loss" : "text-otl"}`}>{o ?? "F"}</span>{" "}
                             <span className="tabular">
                               {mine}-{theirs}
                             </span>

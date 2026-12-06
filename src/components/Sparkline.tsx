@@ -1,3 +1,5 @@
+import type { Outcome } from "@/lib/derive";
+
 /** Inline SVG line for a series of numbers. */
 export function Sparkline({
   values,
@@ -37,12 +39,12 @@ export function Sparkline({
   );
 }
 
-/** Win/loss strip: one square per game. */
-export function FormStrip({ results }: { results: ("W" | "L" | "OTL" | "SOL")[] }) {
+/** Result strip: one square per game. Overtime and shootout wins count as wins; their losses get their own color. */
+export function FormStrip({ results }: { results: Outcome[] }) {
   return (
     <span className="inline-flex gap-0.5" aria-label={results.join(" ")}>
       {results.map((r, i) => (
-        <span key={i} className={`inline-block h-3 w-3 rounded-sm ${r === "W" ? "bg-win" : r === "L" ? "bg-loss" : "bg-otl"}`} title={r} />
+        <span key={i} className={`inline-block h-3 w-3 rounded-sm ${r === "W" || r === "OTW" ? "bg-win" : r === "L" ? "bg-loss" : "bg-otl"}`} title={r} />
       ))}
     </span>
   );

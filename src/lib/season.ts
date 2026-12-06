@@ -14,21 +14,29 @@ export const TEAM_ID = Number(process.env.FEATURED_TEAM_ID ?? 13);
 export const TEAM_ABBREV = process.env.FEATURED_TEAM_ABBREV ?? "SJ";
 export const TEAM_NAME = "Sea Lions";
 
-/** Regular season 2, playoffs 3. In the feed this is a property of the season id, not of the game. */
-export const GAME_TYPE = { regular: 2, playoffs: 3 } as const;
+/** The 2026-27 preseason. Its games are stored and hidden by default. */
+export const PRESEASON = Number(process.env.PWHL_PRESEASON_ID ?? 10);
+
+/** Preseason 1, regular season 2, playoffs 3. In the feed this is a property of the season id, not of the game. */
+export const GAME_TYPE = { preseason: 1, regular: 2, playoffs: 3 } as const;
+
+/** Any other season id the feed hands us in 2026-27 is the playoffs. */
+export function gameTypeOf(seasonId: number): number {
+  if (seasonId === SEASON) return GAME_TYPE.regular;
+  return seasonId === PRESEASON ? GAME_TYPE.preseason : GAME_TYPE.playoffs;
+}
+
+/** Points by result: regulation win, overtime or shootout win, overtime or shootout loss, regulation loss. */
+export const POINTS = { W: 3, OTW: 2, OTL: 1, L: 0 } as const;
 
 /**
- * STILL THE AHL FORMAT, kept so the copied code runs. Phase 1 replaces it with the PWHL's: two
- * conferences of six, top four in each qualify, no byes (docs/PLAN.md section 4).
- *
- * Playoff places and first-round byes by division: 23 of 32 teams qualify, 9 of them with a bye.
- * The format dates from 2022. Pacific's seven was seen in 2026; re-check the rest each season.
+ * Playoff places by conference. Eight teams qualify, the top four in each conference of six.
+ * There are no byes; instead the first seed picks its first-round opponent from the third and
+ * fourth seeds, which matters for the bracket, not for qualifying.
  */
-export const PLAYOFF_FORMAT: Record<string, { spots: number; byes: number }> = {
-  Atlantic: { spots: 6, byes: 2 },
-  North: { spots: 5, byes: 3 },
-  Central: { spots: 5, byes: 3 },
-  Pacific: { spots: 7, byes: 1 },
+export const PLAYOFF_FORMAT: Record<string, { spots: number }> = {
+  Western: { spots: 4 },
+  Eastern: { spots: 4 },
 };
 
 export const MILESTONES: { date: string; label: string }[] = [

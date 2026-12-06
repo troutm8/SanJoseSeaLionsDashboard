@@ -21,8 +21,7 @@ export async function ingestOdds(db: Db, date = todayPacific()): Promise<number>
       date,
       teamId: r.teamId,
       madePlayoffs: numStr(r.madePlayoffs),
-      firstRoundBye: numStr(r.firstRoundBye),
-      wonDivision: numStr(r.wonDivision),
+      firstSeed: numStr(r.firstSeed),
       projectedPoints: numStr(r.projectedPoints),
     })),
   );

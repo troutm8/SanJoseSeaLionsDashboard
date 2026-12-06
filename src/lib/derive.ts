@@ -1,12 +1,18 @@
 /**
  * Pure derivations over stored rows: records, streaks, splits, season series, pace, the
- * division playoff picture. No database access here; everything is unit-tested on plain objects.
+ * conference playoff picture. No database access here; everything is unit-tested on plain objects.
  */
 import type { Game, StandingsRow, Team } from "@/db/schema";
-import { PLAYOFF_FORMAT, TOTAL_GAMES } from "./season";
+import { PLAYOFF_FORMAT, POINTS, TOTAL_GAMES } from "./season";
 
-/** The AHL keeps overtime and shootout losses in separate columns; each is worth a point. */
-export type Outcome = "W" | "L" | "OTL" | "SOL";
+/**
+ * The PWHL's 3-2-1-0 results: W is a regulation win, OTW an overtime or shootout win, OTL an
+ * overtime or shootout loss, L a regulation loss. Records read W-OTW-OTL-L, as the league prints them.
+ */
+export type Outcome = "W" | "OTW" | "OTL" | "L";
+
+/** Form is judged over this many games; ten would be a third of a 30-game season. */
+export const RECENT_GAMES = 5;
 
 /** Only games that count: finished regular-season games (or a given type). */
 export function finishedGames(games: Game[], gameType = 2): Game[] {
@@ -18,24 +24,33 @@ export function outcomeFor(teamId: number, g: Game): Outcome | null {
   const isHome = g.homeTeamId === teamId;
   const mine = isHome ? g.homeScore : g.awayScore;
   const theirs = isHome ? g.awayScore : g.homeScore;
-  if (mine > theirs) return "W";
-  if (g.lastPeriodType === "SO") return "SOL";
-  return g.lastPeriodType === "OT" ? "OTL" : "L";
+  const extra = g.lastPeriodType === "OT" || g.lastPeriodType === "SO";
+  if (mine > theirs) return extra ? "OTW" : "W";
+  return extra ? "OTL" : "L";
 }
 
-export type Split = { w: number; l: number; otl: number; sol: number };
-const split = (): Split => ({ w: 0, l: 0, otl: 0, sol: 0 });
+export const isWin = (o: Outcome) => o === "W" || o === "OTW";
+
+export type Split = { w: number; otw: number; otl: number; l: number };
+const split = (): Split => ({ w: 0, otw: 0, otl: 0, l: 0 });
 function tally(s: Split, o: Outcome) {
   if (o === "W") s.w++;
-  else if (o === "L") s.l++;
+  else if (o === "OTW") s.otw++;
   else if (o === "OTL") s.otl++;
-  else s.sol++;
+  else s.l++;
 }
 export function splitText(s: Split): string {
-  return `${s.w}-${s.l}-${s.otl}-${s.sol}`;
+  return `${s.w}-${s.otw}-${s.otl}-${s.l}`;
+}
+export function splitGames(s: Split): number {
+  return s.w + s.otw + s.otl + s.l;
 }
 export function splitPoints(s: Split): number {
-  return s.w * 2 + s.otl + s.sol;
+  return s.w * POINTS.W + s.otw * POINTS.OTW + s.otl * POINTS.OTL + s.l * POINTS.L;
+}
+/** Points over the points available: three a game. */
+export function pointPct(points: number, gp: number): number {
+  return gp ? points / (gp * POINTS.W) : 0;
 }
 export function splitOf(outcomes: Outcome[]): Split {
   const s = split();
@@ -54,16 +69,16 @@ export type TeamRecord = Split & {
   road: Split;
   oneGoal: Split;
   overtime: Split;
-  vsDivision: Split;
+  vsConference: Split;
   byMonth: { month: string; split: Split }[];
-  last10: Outcome[];
+  /** The last RECENT_GAMES results, oldest first. */
+  recent: Outcome[];
   streak: string;
-  regulationWins: number;
   results: Outcome[];
 };
 
-/** A team's record from its finished games in chronological order. `teams` supplies divisions for the splits. */
-export function computeRecord(teamId: number, games: Game[], teams: Map<number, Pick<Team, "division">> = new Map()): TeamRecord {
+/** A team's record from its finished games in chronological order. `teams` supplies conferences for the splits. */
+export function computeRecord(teamId: number, games: Game[], teams: Map<number, Pick<Team, "conference">> = new Map()): TeamRecord {
   const r: TeamRecord = {
     ...split(),
     gp: 0,
@@ -76,11 +91,10 @@ export function computeRecord(teamId: number, games: Game[], teams: Map<number, 
     road: split(),
     oneGoal: split(),
     overtime: split(),
-    vsDivision: split(),
+    vsConference: split(),
     byMonth: [],
-    last10: [],
+    recent: [],
     streak: "—",
-    regulationWins: 0,
     results: [],
   };
   const me = teams.get(teamId);
@@ -97,31 +111,31 @@ export function computeRecord(teamId: number, games: Game[], teams: Map<number, 
     r.ga += theirs;
     r.results.push(o);
     tally(r, o);
-    if (o === "W" && (g.lastPeriodType ?? "REG") === "REG") r.regulationWins++;
     tally(isHome ? r.home : r.road, o);
     if (Math.abs(mine - theirs) === 1) tally(r.oneGoal, o);
     if (g.lastPeriodType === "OT" || g.lastPeriodType === "SO") tally(r.overtime, o);
     const opp = teams.get(isHome ? g.awayTeamId : g.homeTeamId);
-    if (me?.division && me.division === opp?.division) tally(r.vsDivision, o);
+    if (me?.conference && me.conference === opp?.conference) tally(r.vsConference, o);
     const month = g.gameDate.slice(0, 7);
     if (!months.has(month)) months.set(month, split());
     tally(months.get(month)!, o);
   }
   r.points = splitPoints(r);
-  r.pointPct = r.gp ? r.points / (r.gp * 2) : 0;
+  r.pointPct = pointPct(r.points, r.gp);
   r.diff = r.gf - r.ga;
-  r.last10 = r.results.slice(-10);
+  r.recent = r.results.slice(-RECENT_GAMES);
   r.byMonth = [...months.entries()].map(([month, s]) => ({ month, split: s }));
   if (r.results.length) {
-    const last = r.results[r.results.length - 1];
+    // Wins and losses, as the league counts streaks: an overtime loss ends a winning streak.
+    const last = isWin(r.results[r.results.length - 1]);
     let n = 0;
-    for (let i = r.results.length - 1; i >= 0 && r.results[i] === last; i--) n++;
-    r.streak = `${last}${n}`;
+    for (let i = r.results.length - 1; i >= 0 && isWin(r.results[i]) === last; i--) n++;
+    r.streak = `${last ? "W" : "L"}${n}`;
   }
   return r;
 }
 
-/** The feed's `streak` column is a record, not a streak, so streaks come from the games. */
+/** Streaks from stored games, in the same W/L terms as the feed's `streak_wl`. */
 export function streaksByTeam(teamIds: number[], games: Game[]): Map<number, string> {
   return new Map(teamIds.map((id) => [id, computeRecord(id, games).streak]));
 }
@@ -143,23 +157,23 @@ export function pointsPace(points: number, gp: number, totalGames = TOTAL_GAMES)
 }
 
 export type PlayoffPicture = {
-  division: string;
+  conference: string;
   inside: StandingsRow[];
   outside: StandingsRow[];
   /** The last team in: the line to beat. */
   cutLine: StandingsRow | null;
   spots: number;
   /** Points relative to the line (positive is above) and games in hand (positive means fewer played). */
-  featured: { row: StandingsRow; pointsVsLine: number; gamesInHand: number; inPlayoffs: boolean; bye: boolean } | null;
+  featured: { row: StandingsRow; pointsVsLine: number; gamesInHand: number; inPlayoffs: boolean; firstSeed: boolean } | null;
 };
 
 /**
- * One division's playoff picture. The AHL has no wild card: each division sends its own top
- * teams, so the picture is a cut through the feed's own division order.
+ * One conference's playoff picture: the top four of six qualify. A cut through the feed's own
+ * conference order, which already applies the league's tiebreakers.
  */
-export function playoffPicture(rows: StandingsRow[], teams: Map<number, Team>, division: string, featuredId: number): PlayoffPicture {
-  const { spots, byes } = PLAYOFF_FORMAT[division] ?? { spots: 0, byes: 0 };
-  const members = rows.filter((r) => teams.get(r.teamId)?.division === division).sort((a, b) => (a.divisionRank ?? 99) - (b.divisionRank ?? 99));
+export function playoffPicture(rows: StandingsRow[], teams: Map<number, Team>, conference: string, featuredId: number): PlayoffPicture {
+  const { spots } = PLAYOFF_FORMAT[conference] ?? { spots: 0 };
+  const members = rows.filter((r) => teams.get(r.teamId)?.conference === conference).sort((a, b) => (a.conferenceRank ?? 99) - (b.conferenceRank ?? 99));
   const inside = members.slice(0, spots);
   const outside = members.slice(spots);
   const cutLine = inside[inside.length - 1] ?? null;
@@ -174,28 +188,28 @@ export function playoffPicture(rows: StandingsRow[], teams: Map<number, Team>, d
       pointsVsLine: ref ? row.points - ref.points : 0,
       gamesInHand: ref ? ref.gamesPlayed - row.gamesPlayed : 0,
       inPlayoffs,
-      bye: index < byes,
+      firstSeed: index === 0,
     };
   }
-  return { division, inside, outside, cutLine, spots, featured };
+  return { conference, inside, outside, cutLine, spots, featured };
 }
 
-/** Group a league standings snapshot by division, in the feed's own order. */
+/** Group a league standings snapshot by conference, in the feed's own order. */
 export function groupStandings(rows: StandingsRow[], teams: Map<number, Team>): { name: string; rows: StandingsRow[] }[] {
   const groups = new Map<string, StandingsRow[]>();
   for (const r of rows) {
-    const key = teams.get(r.teamId)?.division ?? "?";
+    const key = teams.get(r.teamId)?.conference ?? "?";
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   return [...groups.entries()]
-    .map(([name, rs]) => ({ name, rows: rs.sort((a, b) => (a.divisionRank ?? 99) - (b.divisionRank ?? 99)) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map(([name, rs]) => ({ name, rows: rs.sort((a, b) => (a.conferenceRank ?? 99) - (b.conferenceRank ?? 99)) }))
+    .sort((a, b) => b.name.localeCompare(a.name));
 }
 
 /**
  * Power rating out of 100, from four published components. Deliberately simple so it can be
- * argued with on the /rankings page; nothing here is an AHL product. Shot share stands in for
- * the expected-goals share the Sharks site uses, since nobody models xG for the AHL.
+ * argued with on the /rankings page; nothing here is a PWHL product. Shot share stands in for
+ * the expected-goals share the Sharks site uses, since nobody models xG for the PWHL.
  */
 export const POWER_WEIGHTS = { points: 40, goalDiff: 25, shots: 20, form: 15 } as const;
 
@@ -206,8 +220,9 @@ export type PowerInput = {
   goalDifferential: number;
   /** Shots for over shots for and against, 0..1, or null when unavailable. */
   shotShare: number | null;
-  l10Points: number;
-  l10Games: number;
+  /** Points from the last RECENT_GAMES games, and how many that was. */
+  recentPoints: number;
+  recentGames: number;
 };
 
 export type PowerRating = {
@@ -227,7 +242,7 @@ export function powerRating(t: PowerInput): Omit<PowerRating, "rank"> {
     goalDiff: POWER_WEIGHTS.goalDiff * clamp01((gdPerGame + 1.5) / 3),
     // Shot share between 40% and 60% covers nearly the whole league. Unknown is neutral, not zero.
     shots: t.shotShare == null ? POWER_WEIGHTS.shots / 2 : POWER_WEIGHTS.shots * clamp01((t.shotShare - 0.4) / 0.2),
-    form: POWER_WEIGHTS.form * (t.l10Games ? clamp01(t.l10Points / (t.l10Games * 2)) : 0.5),
+    form: POWER_WEIGHTS.form * (t.recentGames ? clamp01(pointPct(t.recentPoints, t.recentGames)) : 0.5),
   };
   return { teamId: t.teamId, score: components.points + components.goalDiff + components.shots + components.form, components };
 }
@@ -239,10 +254,11 @@ export function powerRankings(inputs: PowerInput[]): PowerRating[] {
     .map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
-/** "7-1-2-0" as points and games. */
+/** A W-OTW-OTL-L record string, "4-1-0-2", as points and games. */
 export function recordPoints(text: string | null): { points: number; games: number } {
-  const [w = 0, l = 0, otl = 0, sol = 0] = (text ?? "").split("-").map(Number);
-  return { points: w * 2 + otl + sol, games: w + l + otl + sol };
+  const [w = 0, otw = 0, otl = 0, l = 0] = (text ?? "").split("-").map(Number);
+  const s = { w, otw, otl, l };
+  return { points: splitPoints(s), games: splitGames(s) };
 }
 
 /** Rank of a value among all values (1 = best). `higherIsBetter` false for goals against and the like. */

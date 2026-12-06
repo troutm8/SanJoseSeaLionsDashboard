@@ -5,10 +5,10 @@ import { LiveGameCard } from "@/components/LiveGameCard";
 import { LiveScoreboard } from "@/components/LiveScoreboard";
 import { FormStrip, Sparkline } from "@/components/Sparkline";
 import { TeamLogo } from "@/components/TeamLogo";
-import { computeRecord, playoffPicture, pointsPace, seasonSeries, splitOf, splitText } from "@/lib/derive";
+import { RECENT_GAMES, computeRecord, playoffPicture, pointsPace, seasonSeries, splitOf, splitText } from "@/lib/derive";
 import { daysUntil, fmtYmd, ordinal, pct1, signed } from "@/lib/format";
 import { getFeaturedTeam, getGamesByDate, getLatestOdds, getLatestStandings, getOddsHistory, getTeamGames, getTeamMap, getTransactions } from "@/lib/queries";
-import { MILESTONES, TEAM_ID, TOTAL_GAMES, todayPacific } from "@/lib/season";
+import { MILESTONES, POINTS, TEAM_ID, TOTAL_GAMES, todayPacific } from "@/lib/season";
 import { gameView, sortForFeatured, teamView } from "@/lib/views";
 
 export default async function HomePage() {
@@ -28,7 +28,7 @@ export default async function HomePage() {
     getLatestOdds(),
     getOddsHistory(TEAM_ID),
     getTeamMap(),
-    getTransactions(5),
+    getTransactions({ limit: 5, teamId: TEAM_ID }),
   ]);
 
   const regular = teamGames.filter((g) => g.gameType === 2);
@@ -42,17 +42,17 @@ export default async function HomePage() {
   const upcoming = regular.filter((g) => g.gameState === "FUT" && g.gameDate >= today && g.id !== featuredGame?.id).slice(0, 5);
 
   const standingRow = standings?.rows.find((r) => r.teamId === TEAM_ID) ?? null;
-  const picture = standings && featured.division ? playoffPicture(standings.rows, teamMap, featured.division, TEAM_ID) : null;
+  const picture = standings && featured.conference ? playoffPicture(standings.rows, teamMap, featured.conference, TEAM_ID) : null;
   const oddsRow = odds?.rows.find((r) => r.teamId === TEAM_ID) ?? null;
   const pace = pointsPace(record.points, record.gp);
-  const cumPoints = record.results.reduce<number[]>((acc, o) => [...acc, (acc[acc.length - 1] ?? 0) + (o === "W" ? 2 : o === "L" ? 0 : 1)], []);
+  const cumPoints = record.results.reduce<number[]>((acc, o) => [...acc, (acc[acc.length - 1] ?? 0) + POINTS[o]], []);
 
   const tv = teamView(featured);
   const todayViews = sortForFeatured(todays.map(gameView), TEAM_ID);
   const nextOpp = featuredGame ? (featuredGame.homeTeamId === TEAM_ID ? featuredGame.away : featuredGame.home) : null;
   const series = nextOpp ? seasonSeries(TEAM_ID, nextOpp.id, regular) : null;
   const oppStanding = nextOpp ? standings?.rows.find((r) => r.teamId === nextOpp.id) : null;
-  const place = standingRow?.divisionRank ? `${ordinal(standingRow.divisionRank)} in the ${featured.division}` : `${featured.division} Division`;
+  const place = standingRow?.conferenceRank ? `${ordinal(standingRow.conferenceRank)} in the ${featured.conference}` : `${featured.conference} Conference`;
 
   return (
     <div className="space-y-6">
@@ -64,7 +64,7 @@ export default async function HomePage() {
             <span className="font-semibold text-fg tabular">{splitText(record)}</span> · {record.points} pts · {place} · streak {record.streak}
           </p>
           <p className="mt-1 flex items-center gap-2 text-xs text-muted">
-            Last 10: <FormStrip results={record.last10} /> <span className="tabular">{splitText(splitOf(record.last10))}</span>
+            Last {RECENT_GAMES}: <FormStrip results={record.recent} /> <span className="tabular">{splitText(splitOf(record.recent))}</span>
           </p>
         </div>
       </section>
@@ -77,7 +77,7 @@ export default async function HomePage() {
               {nextOpp && (
                 <p className="mt-3 border-t border-line pt-3 text-xs text-muted">
                   {nextOpp.name}
-                  {oppStanding ? ` are ${oppStanding.wins}-${oppStanding.losses}-${oppStanding.otLosses}-${oppStanding.soLosses}, ${oppStanding.points} pts` : ""}
+                  {oppStanding ? ` are ${oppStanding.regulationWins}-${oppStanding.otWins}-${oppStanding.otLosses}-${oppStanding.losses}, ${oppStanding.points} pts` : ""}
                   {series && series.games.length ? ` · season series ${splitText(series.split)}` : " · first meeting this season"}
                 </p>
               )}
@@ -102,10 +102,10 @@ export default async function HomePage() {
               <dd className="tabular">
                 {pace} pts over {TOTAL_GAMES}
               </dd>
-              <dt className="text-muted">Division</dt>
+              <dt className="text-muted">Conference</dt>
               <dd>{place}</dd>
               <dt className="text-muted">League</dt>
-              <dd className="tabular">{standingRow.leagueRank ? `${ordinal(standingRow.leagueRank)} of 32` : "—"}</dd>
+              <dd className="tabular">{standingRow.leagueRank ? `${ordinal(standingRow.leagueRank)} of ${teamMap.size}` : "—"}</dd>
               <dt className="text-muted">Playoff line</dt>
               <dd className="tabular">
                 {picture?.featured
@@ -136,7 +136,7 @@ export default async function HomePage() {
           )}
           <p className="mt-2 text-right text-xs">
             <Link href="/standings" className="text-brand hover:underline">
-              Division race →
+              Conference race →
             </Link>
           </p>
         </Card>
@@ -149,10 +149,8 @@ export default async function HomePage() {
                 <div className="pb-1 text-xs text-muted">to make the playoffs</div>
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                <dt className="text-muted">Win the division</dt>
-                <dd className="tabular">{pct1(oddsRow.wonDivision)}</dd>
-                <dt className="text-muted">First-round bye</dt>
-                <dd className="tabular">{pct1(oddsRow.firstRoundBye)}</dd>
+                <dt className="text-muted">Finish first</dt>
+                <dd className="tabular">{pct1(oddsRow.firstSeed)}</dd>
                 <dt className="text-muted">Projected points</dt>
                 <dd className="tabular">{oddsRow.projectedPoints ? Number(oddsRow.projectedPoints).toFixed(0) : "—"}</dd>
               </dl>

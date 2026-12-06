@@ -1,11 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { goalieSeasonStats, skaterSeasonStats, standingsSnapshots, teamSeasonStats } from "@/db/schema";
-import { SEASON, todayPacific } from "@/lib/season";
+import { games, goalieSeasonStats, skaterSeasonStats, standingsSnapshots, teamSeasonStats } from "@/db/schema";
+import { GAME_TYPE, SEASON, todayPacific } from "@/lib/season";
 import * as ht from "../sources/hockeytech";
-import { log, numStr, teamIdByAbbrev } from "./common";
+import { log, numStr, teamIdByAbbrev, toiSeconds } from "./common";
 
-const record = (r: { wins: number; losses: number; ot_losses: number; shootout_losses: number } | undefined) => (r ? `${r.wins}-${r.losses}-${r.ot_losses}-${r.shootout_losses}` : null);
+const record = (r: ht.StandingsFeedRow | undefined) => (r ? `${r.regulation_wins}-${r.non_reg_wins}-${r.non_reg_losses}-${r.losses}` : null);
 
 /** Today's standings. The feed has no history, so each day's snapshot is the only record of it. */
 export async function ingestStandings(db: Db, date = todayPacific()): Promise<number> {
@@ -26,22 +26,19 @@ export async function ingestStandings(db: Db, date = todayPacific()): Promise<nu
       season: SEASON,
       gamesPlayed: r.games_played,
       gamesRemaining: r.games_remaining,
-      wins: r.wins,
+      regulationWins: r.regulation_wins,
+      otWins: r.non_reg_wins,
+      otLosses: r.non_reg_losses,
       losses: r.losses,
-      otLosses: r.ot_losses,
-      soLosses: r.shootout_losses,
       points: r.points,
       pointPctg: numStr(r.percentage),
-      regulationWins: r.regulation_wins,
-      regulationPlusOtWins: r.row,
       goalsFor: r.goals_for,
       goalsAgainst: r.goals_against,
       goalDifferential: r.goals_for != null && r.goals_against != null ? r.goals_for - r.goals_against : null,
-      pim: r.penalty_minutes,
       home: record(home.get(r.team_code)),
       road: record(road.get(r.team_code)),
-      l10: r.past_10,
-      divisionRank: r.rank,
+      streak: ht.streakOf(r.streak_wl),
+      conferenceRank: r.rank,
       leagueRank: r.overall_rank,
     });
   }
@@ -51,10 +48,31 @@ export async function ingestStandings(db: Db, date = todayPacific()): Promise<nu
   return rows.length;
 }
 
-/** League skater and goalie lines, then team numbers built from them and the special-teams table. */
+/** Each team's shots for and against, summed from the stored box scores of finished regular-season games. */
+export function shotTotals(rows: { gameType: number; gameState: string; homeTeamId: number; awayTeamId: number; homeSog: number | null; awaySog: number | null }[]) {
+  const out = new Map<number, { for: number; against: number }>();
+  const add = (id: number, f: number, a: number) => {
+    const t = out.get(id) ?? { for: 0, against: 0 };
+    out.set(id, { for: t.for + f, against: t.against + a });
+  };
+  for (const g of rows) {
+    if (g.gameType !== GAME_TYPE.regular || g.gameState !== "FINAL" || g.homeSog == null || g.awaySog == null) continue;
+    add(g.homeTeamId, g.homeSog, g.awaySog);
+    add(g.awayTeamId, g.awaySog, g.homeSog);
+  }
+  return out;
+}
+
+/** League skater and goalie lines, then team numbers from the special-teams table and the box scores. */
 export async function ingestStats(db: Db, season = SEASON): Promise<number> {
   const date = todayPacific();
-  const [skaters, goalies, special] = [await ht.fetchSkaters(season), await ht.fetchGoalies(season), await ht.fetchSpecialTeams(season)];
+  const [skaters, standard, goalies, special] = [
+    await ht.fetchSkaters(season, "expanded"),
+    await ht.fetchSkaters(season, "standard"),
+    await ht.fetchGoalies(season),
+    await ht.fetchSpecialTeams(season),
+  ];
+  const physical = new Map(standard.map(({ row }) => [row.player_id, row]));
 
   const skaterRows = skaters.map(({ row: r }) => ({
     season,
@@ -79,6 +97,11 @@ export async function ingestStats(db: Db, season = SEASON): Promise<number> {
     shootingPct: numStr(r.shooting_percentage),
     shootoutGoals: r.shootout_goals,
     shootoutAttempts: r.shootout_attempts,
+    hits: physical.get(r.player_id)?.hits ?? null,
+    blocks: physical.get(r.player_id)?.shots_blocked_by_player ?? null,
+    faceoffWins: physical.get(r.player_id)?.faceoff_wins ?? null,
+    faceoffAttempts: physical.get(r.player_id)?.faceoff_attempts ?? null,
+    toiPerGameSeconds: toiSeconds(physical.get(r.player_id)?.ice_time_per_game_avg),
   }));
   await db.delete(skaterSeasonStats).where(and(eq(skaterSeasonStats.season, season), eq(skaterSeasonStats.snapshotDate, date)));
   for (let i = 0; i < skaterRows.length; i += 200) await db.insert(skaterSeasonStats).values(skaterRows.slice(i, i + 200));
@@ -94,6 +117,7 @@ export async function ingestStats(db: Db, season = SEASON): Promise<number> {
     wins: r.wins,
     losses: r.losses,
     otLosses: r.ot_losses,
+    soLosses: r.shootout_losses,
     shotsAgainst: r.shots,
     saves: r.saves,
     goalsAgainst: r.goals_against,
@@ -105,15 +129,7 @@ export async function ingestStats(db: Db, season = SEASON): Promise<number> {
   await db.delete(goalieSeasonStats).where(and(eq(goalieSeasonStats.season, season), eq(goalieSeasonStats.snapshotDate, date)));
   if (goalieRows.length) await db.insert(goalieSeasonStats).values(goalieRows);
 
-  // Team shots, summed from the player tables. Exact for the team a skater played all season for;
-  // a traded skater's shots follow him, and goalies do not face empty-net shots.
-  const sum = (rows: { teamAbbrev: string | null; n: number | null }[]) => {
-    const out = new Map<string, number>();
-    for (const r of rows) if (r.teamAbbrev) out.set(r.teamAbbrev, (out.get(r.teamAbbrev) ?? 0) + (r.n ?? 0));
-    return out;
-  };
-  const shotsFor = sum(skaterRows.map((r) => ({ teamAbbrev: r.teamAbbrev, n: r.shots })));
-  const shotsAgainst = sum(goalieRows.map((r) => ({ teamAbbrev: r.teamAbbrev, n: r.shotsAgainst })));
+  const shots = shotTotals(await db.select().from(games).where(eq(games.season, season)));
 
   const ids = await teamIdByAbbrev(db);
   const teamRows = special.flatMap(({ row: r }) => {
@@ -133,8 +149,8 @@ export async function ingestStats(db: Db, season = SEASON): Promise<number> {
         timesShorthanded: r.times_short_handed,
         shGoalsFor: r.short_handed_goals_for,
         shGoalsAgainst: r.short_handed_goals_against,
-        shotsFor: shotsFor.get(r.team_code) ?? null,
-        shotsAgainst: shotsAgainst.get(r.team_code) ?? null,
+        shotsFor: shots.get(teamId)?.for ?? null,
+        shotsAgainst: shots.get(teamId)?.against ?? null,
       },
     ];
   });

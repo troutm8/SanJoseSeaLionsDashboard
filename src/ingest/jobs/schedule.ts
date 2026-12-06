@@ -1,11 +1,11 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { games, teams } from "@/db/schema";
-import { GAME_TYPE, SEASON } from "@/lib/season";
+import { PRESEASON, SEASON, gameTypeOf } from "@/lib/season";
 import * as ht from "../sources/hockeytech";
 import { log } from "./common";
 
-/** The 32 clubs and their divisions. */
+/** The 12 clubs and their conferences. */
 export async function ingestTeams(db: Db): Promise<number> {
   const rows = ht.teamsOf(await ht.fetchBootstrap());
   for (const t of rows) {
@@ -43,18 +43,19 @@ const SCHEDULE_COLUMNS = {
   homeAudioUrl: excluded("home_audio_url"),
   awayAudioUrl: excluded("away_audio_url"),
   videoUrl: excluded("video_url"),
+  broadcasters: excluded("broadcasters"),
 };
 
 async function upsertGames(db: Db, feed: ht.FeedGame[], set: Record<string, unknown>): Promise<void> {
-  const rows = feed.map((g) => ({ ...g, gameType: g.season === SEASON ? GAME_TYPE.regular : GAME_TYPE.playoffs, updatedAt: new Date() }));
+  const rows = feed.map((g) => ({ ...g, gameType: gameTypeOf(g.season), updatedAt: new Date() }));
   for (let i = 0; i < rows.length; i += 200) {
     await db.insert(games).values(rows.slice(i, i + 200)).onConflictDoUpdate({ target: games.id, set });
   }
 }
 
-/** Every game of the season in one call. Re-run nightly: postponements move. */
+/** Every game of the season, and of the preseason, one call each. Re-run nightly: postponements move. */
 export async function ingestSchedule(db: Db): Promise<number> {
-  const feed = await ht.fetchSchedule();
+  const feed = [...(await ht.fetchSchedule(PRESEASON)), ...(await ht.fetchSchedule(SEASON))];
   await upsertGames(db, feed, SCHEDULE_COLUMNS);
   log(`schedule: ${feed.length} games`);
   return feed.length;

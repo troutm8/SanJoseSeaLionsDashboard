@@ -5,10 +5,9 @@ App Router, Postgres via Drizzle, server-rendered from the database, live overla
 route. Copied from `~/code/BarracudaDashboard` (AHL, same HockeyTech feed), which was built
 from `~/code/SharksDashboard`; the conventions below are the same.
 
-**Being built in phases** (docs/PLAN.md section 9). Until Phase 1 is done, the ingest
-adapter, its fixtures and tests, the records logic and `PLAYOFF_FORMAT` are still the
-Barracuda's AHL versions. Everything below describes the target, with PWHL facts already
-verified against the feed.
+**Being built in phases** (docs/PLAN.md section 9). Phases 0 and 1 are done: the data layer is
+PWHL throughout. The pages still carry some Barracuda layout (Phase 2 onward), and the
+scheduled ingest is switched off until Phase 5.
 
 - What it does and how to deploy it: [README.md](README.md).
 - Why it is built this way and what has been done so far: the build log at the end of
@@ -22,6 +21,7 @@ npm install -g pnpm@10 --registry=https://registry.npmjs.org
 pnpm install
 pnpm db:migrate                # "(pglite)" locally, "(postgres)" with DATABASE_URL
 pnpm ingest backfill           # under a minute
+pnpm check:data                # records vs official standings, box scores vs play-by-play
 pnpm dev                       # http://localhost:3000
 ```
 
@@ -31,7 +31,9 @@ Things that will otherwise cost an hour:
 - **`package.json` allows esbuild's build script** via `pnpm.onlyBuiltDependencies`; tsx and
   vitest need it.
 - **PGlite is single-process.** With no `DATABASE_URL`, the database is `.data/pglite` and one
-  process may open it. Stop `pnpm dev` before running an ingest.
+  process may open it. Stop `pnpm dev` before running an ingest. A server started with
+  `pnpm start` shows up as `next-server`, not `next start`; find it with
+  `lsof -iTCP:3001 -sTCP:LISTEN` before assuming a port is free.
 - **`db:migrate` and `ingest` load `.env` themselves** (`--env-file-if-exists=.env`); an ad-hoc
   `pnpm tsx script.ts` does not, and will quietly use PGlite.
 
@@ -45,6 +47,7 @@ Environment: `DATABASE_URL` (unset → PGlite), `NEXT_PUBLIC_DISPLAY_TZ` (defaul
 pnpm dev | build | start
 pnpm typecheck                 # tsc --noEmit
 pnpm test                      # vitest: parsers, derivations, the simulation; no database
+pnpm check:data                # consistency of the stored data; exits 1 on a mismatch
 pnpm test:e2e                  # Playwright smoke tests against a server on :3000
 pnpm db:migrate | db:generate
 
@@ -52,6 +55,7 @@ pnpm ingest today              # recent scores, then new box scores
 pnpm ingest nightly            # everything that changes daily
 pnpm ingest backfill           # whole season so far, odds history included
 pnpm ingest <teams|schedule|scores|standings|boxscores|roster|transactions|stats|odds> [flags]
+pnpm check:data
 
 node scripts/screenshots.mjs http://localhost:3000 screenshots
 ```
@@ -106,7 +110,7 @@ The key is the one the PWHL's public stats pages serve to every visitor
 (`statview-1.4.1/js/client/pwhl/base.r1.js`, `appKey`); if it rotates, get the new one there
 and set `HOCKEYTECH_KEY`.
 
-Carried over from the AHL and expected to hold; Phase 1 re-checks each against PWHL payloads:
+Checked against PWHL payloads in Phase 1:
 
 - `statviewfeed` wraps JSON in parentheses, `modulekit` does not. `parseFeed` handles both.
 - Numbers arrive as strings. Tables nest rows at `[0].sections[].data[].row`; section titles are
@@ -115,15 +119,27 @@ Carried over from the AHL and expected to hold; Phase 1 re-checks each against P
 - The PWHL standings carry a real streak in `streak_wl` ("1W"); the AHL's `streak` held a record.
 - Unlike the AHL, the PWHL fills in hits, faceoffs, skater TOI and blocks. Show them.
 - Every goal appears twice in play-by-play: a `shot` with `isGoal`, and a `goal` event. Only
-  shots are stored. An empty-net shot has a goalie object with null names.
+  shots are stored, plus `blocked_shot` events. An empty-net shot has a goalie with id 0 and
+  null names; a block can likewise have a blocker with id 0 and null names (preseason games).
+- Skater season stats come in two tables: `statsType=expanded` (goal types, shootouts) and
+  `standard` (hits, blocks, faceoffs, ice time). Ingest fetches both and merges by player.
+- Rosters give height as `5'5"` and a hometown; there is no weight. Player pages give the
+  birthplace. `draftInfo` is empty even for drafted players.
+- Status text for overtime reads "Final OT" (schedule) and "Final 1st OT" (scorebar).
+- The schedule's `broadcasters` is an object of lists (`home_video`, `home_video_fr`,
+  `home_webcast`), or an empty array when nobody carries the game.
+- Preseason box scores sometimes disagree with their own play-by-play by a shot or a block.
+  `check:data` warns on those and fails only on regular-season games.
 - Shot coordinates are a 600 by 300 grid. In the AHL the home team always shoots at low x; in
   the one PWHL game checked so far that did not clearly hold. Calibrate before trusting it.
   Player-page coordinates are a different system; ignore them.
-- Transactions filter on `team_id`. `team` is accepted and silently ignored.
+- Transactions filter on `team_id`; `team` is silently ignored. We load the whole league's
+  and map `team_name` to an id.
 - Scorebar with 0 days ahead and 0 back returns nothing. Ask for a window.
 - The standings `date` parameter is ignored: there are no past standings.
 - Goalies listed in `gameSummary` include the dressed backup, with null time on ice.
-- The feed's `rank` follows points, not points percentage. Use it as given.
+- The standings `rank` is the place within the conference. Use it as given; it applies the
+  league's tiebreakers.
 - Playoffs are a separate season id, not a game type. Set it in April.
 
 ## Season calendar
