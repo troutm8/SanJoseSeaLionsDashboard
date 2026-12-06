@@ -1,12 +1,13 @@
 name: Ingest data
 
 on:
-  schedule:
-    # Nightly full refresh at 04:17 Pacific (11:17 UTC during PST, 12:17 UTC during PDT; both are quiet hours).
-    - cron: "17 11 * * *"
-    # Score refresh every 15 minutes through the game window, from weekend afternoons to late Pacific games (19:00-07:59 UTC).
-    - cron: "*/15 19-23 * * *"
-    - cron: "*/15 0-7 * * *"
+  # Schedule off until Phase 5 (no database yet). Re-enable these lines then.
+  # schedule:
+  #   # Nightly full refresh at 04:17 Pacific (11:17 UTC during PST, 12:17 UTC during PDT; both are quiet hours).
+  #   - cron: "17 11 * * *"
+  #   # Score refresh every 15 minutes through the game window, from weekend afternoons to late Pacific games (19:00-07:59 UTC).
+  #   - cron: "*/15 19-23 * * *"
+  #   - cron: "*/15 0-7 * * *"
   workflow_dispatch:
     inputs:
       job:
