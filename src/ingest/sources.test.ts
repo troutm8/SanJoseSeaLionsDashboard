@@ -55,7 +55,8 @@ describe("games", () => {
   });
   it("normalizes the scoreboard to the same shape, preseason included", () => {
     const games = ht.scorebarSchema.parse(fixture("scorebar.json")).SiteKit.Scorebar.map(ht.fromScorebar);
-    expect(games.find((g) => g.id === 368)).toMatchObject({ gameState: "FINAL", lastPeriodType: "OT", broadcasters: null });
+    expect(games.find((g) => g.id === 368)).toMatchObject({ gameState: "FINAL", lastPeriodType: "OT", period: 4, periodType: "OT", broadcasters: null });
+    expect(games.find((g) => g.id === 367)).toMatchObject({ period: 3, periodType: "REG" });
     expect(games.some((g) => g.season === 10)).toBe(true);
     expect(games.some((g) => g.gameState === "FUT")).toBe(true);
   });

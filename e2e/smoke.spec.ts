@@ -49,14 +49,15 @@ test.describe("scores and schedule", () => {
     await expect(page.getByRole("link", { name: /Prev/ })).toHaveAttribute("href", /\/scores\?date=\d{4}-\d{2}-\d{2}/);
   });
   test("a past date with games lists them with Final status", async ({ page }) => {
-    await visit(page, "/scores?date=2026-11-01");
+    await visit(page, "/scores?date=2026-12-05");
     await expect(page.getByText(/^Final/).first()).toBeVisible();
   });
-  test("the schedule lists 72 regular-season games grouped by month", async ({ page }) => {
+  test("the schedule lists 30 regular-season games grouped by month", async ({ page }) => {
     await visit(page, "/schedule");
-    await expect(page.getByText(/72 regular-season games, 36 at home/)).toBeVisible();
-    expect(await rows(page).count()).toBe(72);
-    await expect(page.getByRole("heading", { name: "October 2026" })).toBeVisible();
+    await expect(page.getByText(/30 regular-season games, 15 at home/)).toBeVisible();
+    expect(await rows(page).count()).toBe(30);
+    await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "April 2027" })).toBeVisible();
   });
 });
 
@@ -71,9 +72,12 @@ test.describe("game page", () => {
     await expect(page.getByRole("heading", { name: "Goalies" })).toBeVisible();
     expect(await rows(page).count()).toBeGreaterThan(30);
   });
-  test("a game without the Barracuda says box scores are not stored", async ({ page }) => {
-    await visit(page, "/games/1029232");
-    await expect(page.getByText(/Box scores are stored for Barracuda games only/)).toBeVisible();
+  test("a game without the Sea Lions has a full box score too", async ({ page }) => {
+    await visit(page, "/games/368");
+    await expect(page.getByRole("heading", { name: "Linescore" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shot map" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Goalies" })).toBeVisible();
+    await expect(page.getByText(/Final \(OT\)/).first()).toBeVisible();
   });
   test("unknown ids are 404s", async ({ page }) => {
     await visit(page, "/games/1", 404);
@@ -82,20 +86,20 @@ test.describe("game page", () => {
 });
 
 test.describe("standings", () => {
-  test("division view has four divisions and 32 teams with the Barracuda highlighted", async ({ page }) => {
+  test("conference view has two conferences of six with the Sea Lions highlighted", async ({ page }) => {
     await visit(page, "/standings");
-    expect(await rows(page).count()).toBe(32);
-    for (const d of ["Pacific", "Central", "Atlantic", "North"]) await expect(page.getByRole("heading", { name: `${d} Division` })).toBeVisible();
+    expect(await rows(page).count()).toBe(12);
+    for (const c of ["Western", "Eastern"]) await expect(page.getByRole("heading", { name: `${c} Conference` })).toBeVisible();
     await expect(page.locator("tr.featured")).toHaveCount(1);
     await expect(page.locator("tr.featured")).toContainText(FEATURED);
   });
-  test("each division draws a playoff line", async ({ page }) => {
+  test("each conference draws a playoff line under fourth place", async ({ page }) => {
     await visit(page, "/standings");
-    await expect(page.locator("tr.cutline")).toHaveCount(4);
+    await expect(page.locator("tr.cutline")).toHaveCount(2);
   });
   test("the league view lists everyone", async ({ page }) => {
     await visit(page, "/standings?view=league");
-    expect(await rows(page).count()).toBe(32);
+    expect(await rows(page).count()).toBe(12);
   });
 });
 
@@ -111,7 +115,7 @@ test.describe("roster, players, team, moves", () => {
     await expect(page.getByRole("heading", { name: "This season", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Game log" })).toBeVisible();
   });
-  test("team page ranks every stat among 32 teams", async ({ page }) => {
+  test("team page ranks every stat among 12 teams", async ({ page }) => {
     await visit(page, "/team");
     await expect(page.locator("h1")).toContainText(FEATURED);
     await expect(page.getByRole("heading", { name: "Season stats" })).toBeVisible();
@@ -120,7 +124,7 @@ test.describe("roster, players, team, moves", () => {
   test("moves lists roster transactions by month", async ({ page }) => {
     await visit(page, "/moves");
     await expect(page.getByRole("heading", { name: "Roster moves", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "October 2026" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
   });
 });
 
@@ -131,10 +135,10 @@ test.describe("stats and rankings", () => {
     await visit(page, "/stats?scope=goalies");
     await expect(page.getByText(/Rate leaders need at least/)).toBeVisible();
   });
-  test("rankings list all 32 teams with both methods explained", async ({ page }) => {
+  test("rankings list all 12 teams with both methods explained", async ({ page }) => {
     await visit(page, "/rankings");
     await expect(page.getByRole("heading", { name: "Power rankings" })).toBeVisible();
-    expect(await rows(page, "table.data").count()).toBeGreaterThanOrEqual(64);
+    expect(await rows(page, "table.data").count()).toBeGreaterThanOrEqual(24);
     await expect(page.getByText(/Score out of 100/)).toBeVisible();
     await expect(page.getByText(/rest of the season played out/)).toBeVisible();
   });

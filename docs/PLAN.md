@@ -362,3 +362,22 @@ Deviations and findings:
   Phase 3 can rebuild it from box scores, along with hits and faceoffs.
 - **Earliest and latest starts** in the schedule are noon Eastern and 10 p.m. Eastern, so the
   Phase 5 score-refresh window is 17:00 to 07:59 UTC.
+
+**2026-12-06, late afternoon. Phase 2: core pages adapted to the PWHL.**
+
+- **TV listings replace the AHL's Watch and Listen links.** The schedule's broadcaster lists are
+  shown as names ("TV: Ion, RDS (French), TSN") on the game card and in a TV column on the
+  schedule. The feed gives no links for any of them, and the FloHockey and radio links the
+  AHL had are always empty in the PWHL, so `ListenLinks` is gone.
+- **Game page:** skater tables gain hits, blocks, faceoffs and ice time; team stats gain hits,
+  blocked shots and faceoff percentage. Preseason games say so. The shot-map legend named the
+  wrong teams for games without the Sea Lions; fixed.
+- **Live overlay:** the PWHL names the first overtime "OT1"; period types now accept that (and
+  "SO1"). `/api/live` checked against today's slate: finals, overtime and an upcoming game all
+  come through correctly.
+- **Smoke tests** rewritten for 12 teams, two conferences of six with a line under fourth,
+  30 games (15 at home), and a full box score for a game without the Sea Lions. All 17 pass
+  locally against the production build; 62 unit tests pass.
+
+Still to do for Phase 2: the live latency measurement. A recorder is logging Detroit at Vegas
+tonight as a rehearsal; the real measurement is Sea Lions vs Seattle on Wednesday.

@@ -30,6 +30,10 @@ function SkaterTable({ rows, team }: { rows: GameSkaterStat[]; team: Team }) {
             <th className="r">+/-</th>
             <th className="r">PIM</th>
             <th className="r">SOG</th>
+            <th className="r">HIT</th>
+            <th className="r">BLK</th>
+            <th className="r">FO</th>
+            <th className="r">TOI</th>
           </tr>
         </thead>
         <tbody>
@@ -47,6 +51,10 @@ function SkaterTable({ rows, team }: { rows: GameSkaterStat[]; team: Team }) {
               <td className="r tabular">{signed(s.plusMinus)}</td>
               <td className="r tabular">{s.pim}</td>
               <td className="r tabular">{s.sog}</td>
+              <td className="r tabular">{s.hits ?? "—"}</td>
+              <td className="r tabular">{s.blocks ?? "—"}</td>
+              <td className="r tabular">{s.faceoffAttempts ? `${s.faceoffWins}/${s.faceoffAttempts}` : ""}</td>
+              <td className="r tabular">{fmtToi(s.toiSeconds)}</td>
             </tr>
           ))}
         </tbody>
@@ -94,6 +102,11 @@ function GoalieTable({ rows }: { rows: GameGoalieStat[] }) {
   );
 }
 
+function foPct(t: { faceoffWins?: number | null; faceoffAttempts?: number | null } | null | undefined): string | null {
+  if (!t?.faceoffAttempts) return null;
+  return `${Math.round((100 * (t.faceoffWins ?? 0)) / t.faceoffAttempts)}%`;
+}
+
 export default async function GamePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
@@ -126,7 +139,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
           {fmtDateTime(game.startTimeUtc)}
           {game.venue ? ` · ${game.venue}` : ""}
           {game.attendance ? ` · ${game.attendance.toLocaleString("en-US")} fans` : ""}
-          {game.gameType === 3 ? " · Playoffs" : ""}
+          {game.gameType === 3 ? " · Playoffs" : game.gameType === 1 ? " · Preseason" : ""}
           {status === "final" ? ` · Final${finalSuffix(game.lastPeriodType)}` : ""}
           {game.notes ? ` · ${game.notes}` : ""}
         </p>
@@ -200,7 +213,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
           <div className="grid gap-4 lg:grid-cols-3">
             <Card title="Shot map" className="lg:col-span-2">
               <ShotMap shots={events} featuredId={featuredId} names={new Map(skaters.map((s) => [s.playerId, s.name] as [number, string]))} />
-              <ShotMapLegend featuredName={(game.homeTeamId === TEAM_ID ? game.home : game.away).commonName} opponentName={(game.homeTeamId === TEAM_ID ? game.away : game.home).commonName} />
+              <ShotMapLegend featuredName={(game.homeTeamId === featuredId ? game.home : game.away).commonName} opponentName={(game.homeTeamId === featuredId ? game.away : game.home).commonName} />
             </Card>
             <Card title="Team stats">
               <table className="data w-full text-sm">
@@ -217,6 +230,9 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
                     ["Quality shots", qualityShots(game.awayTeamId), qualityShots(game.homeTeamId)],
                     ["Power play", `${summary?.away?.ppGoals ?? 0}/${summary?.away?.ppOpps ?? 0}`, `${summary?.home?.ppGoals ?? 0}/${summary?.home?.ppOpps ?? 0}`],
                     ["Penalty minutes", summary?.away?.pim, summary?.home?.pim],
+                    ["Hits", summary?.away?.hits, summary?.home?.hits],
+                    ["Blocked shots", summary?.away?.blocks, summary?.home?.blocks],
+                    ["Faceoffs won", foPct(summary?.away), foPct(summary?.home)],
                   ].map(([label, a, h]) => (
                     <tr key={String(label)}>
                       <td className="tabular">{a ?? "—"}</td>

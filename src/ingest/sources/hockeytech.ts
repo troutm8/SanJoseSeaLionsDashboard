@@ -150,7 +150,9 @@ export function clockOf(clock: string | null | undefined): string | null {
 
 function periodTypeOf(period: number | null, shortName?: string | null): string | null {
   if (period == null) return null;
-  if (shortName === "SO" || shortName === "OT") return shortName;
+  // The PWHL writes "OT1" for the first overtime; allow "SO1" the same way.
+  if (shortName?.startsWith("SO")) return "SO";
+  if (shortName?.startsWith("OT")) return "OT";
   return period > 3 ? "OT" : "REG";
 }
 

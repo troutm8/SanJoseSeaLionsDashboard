@@ -6,7 +6,7 @@ import type { GameSummary } from "@/db/schema";
 import { finalSuffix, fmtDateTime, periodLabel } from "@/lib/format";
 import { mergeLive, pollInterval, type LiveGameDetail } from "@/lib/live";
 import type { GameView } from "@/lib/views";
-import { ListenLinks } from "./ListenLinks";
+import { Broadcasts } from "./Broadcasts";
 import { TeamLogo } from "./TeamLogo";
 
 function Countdown({ to }: { to: string }) {
@@ -90,7 +90,7 @@ export function LiveGameCard({ game, summary, featuredId }: { game: GameView; su
           )}
           <div className="text-[11px] text-muted">{g.home.id === featuredId ? "Home" : `at ${g.home.placeName}`}</div>
           {g.venue && <div className="hidden text-[11px] text-muted sm:block">{g.venue}</div>}
-          {g.status !== "final" && <ListenLinks g={g} featuredId={featuredId} />}
+          {g.status !== "final" && <Broadcasts list={g.broadcasters} />}
         </div>
         <Score g={g} side="home" featuredId={featuredId} />
       </div>

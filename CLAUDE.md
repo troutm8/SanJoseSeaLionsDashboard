@@ -6,7 +6,7 @@ route. Copied from `~/code/BarracudaDashboard` (AHL, same HockeyTech feed), whic
 from `~/code/SharksDashboard`; the conventions below are the same.
 
 **Being built in phases** (docs/PLAN.md section 9). Phases 0 and 1 are done: the data layer is
-PWHL throughout. The pages still carry some Barracuda layout (Phase 2 onward), and the
+PWHL throughout; Phase 2 adapted the core pages. Players, team and rankings pages come next, and the
 scheduled ingest is switched off until Phase 5.
 
 - What it does and how to deploy it: [README.md](README.md).
@@ -72,7 +72,7 @@ from the last `pnpm build`).
 | Path | What lives there |
 | --- | --- |
 | `src/app` | Pages (server components, `force-dynamic`) and `/api/live` |
-| `src/components` | `GameRow`, `LiveScoreboard`, `LiveGameCard` (client, poll `/api/live`), `ListenLinks`, `ShotMap`, `Sparkline`, `TeamLogo`, `Headshot`, `Card` |
+| `src/components` | `GameRow`, `LiveScoreboard`, `LiveGameCard` (client, poll `/api/live`), `Broadcasts`, `ShotMap`, `Sparkline`, `TeamLogo`, `Headshot`, `Card` |
 | `src/db` | Drizzle `schema.ts`, lazy `client.ts`, `migrate.ts` |
 | `src/ingest` | `cli.ts`, `jobs/*`, `sources/hockeytech.ts` (Zod), `fixtures/*` |
 | `src/lib` | `queries.ts` (reads), `derive.ts` (pure: records, playoff line, power rating), `simulate.ts` (pure: playoff odds), `live.ts`, `views.ts`, `season.ts`, `format.ts` |

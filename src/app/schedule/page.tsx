@@ -1,13 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Card, Empty } from "@/components/Card";
-import { ListenLinks } from "@/components/ListenLinks";
+import { broadcastNames } from "@/lib/views";
 import { TeamLogo } from "@/components/TeamLogo";
 import { outcomeFor, splitOf, splitText, type Outcome } from "@/lib/derive";
 import { finalSuffix, fmtTime, fmtYmd } from "@/lib/format";
 import { getFeaturedTeam, getTeamGames } from "@/lib/queries";
 import { TEAM_ID, statusOf, todayPacific } from "@/lib/season";
-import { gameView, teamView } from "@/lib/views";
+import { teamView } from "@/lib/views";
 
 export const metadata: Metadata = { title: "Schedule" };
 
@@ -53,7 +53,7 @@ export default async function SchedulePage() {
                   <th>Result</th>
                   <th className="r">Record</th>
                   <th className="r">Crowd</th>
-                  <th>Follow</th>
+                  <th>TV</th>
                 </tr>
               </thead>
               <tbody>
@@ -95,7 +95,7 @@ export default async function SchedulePage() {
                       </td>
                       <td className="r text-muted tabular">{rec ?? ""}</td>
                       <td className="r text-muted tabular">{g.attendance?.toLocaleString("en-US") ?? ""}</td>
-                      <td>{status !== "final" && <ListenLinks g={gameView(g)} featuredId={TEAM_ID} />}</td>
+                      <td className="text-xs text-muted">{status !== "final" ? broadcastNames(g.broadcasters).join(", ") : ""}</td>
                     </tr>
                   );
                 })}

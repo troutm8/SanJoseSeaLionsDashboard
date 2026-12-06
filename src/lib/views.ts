@@ -1,4 +1,4 @@
-import type { Game, Team } from "@/db/schema";
+import type { Broadcaster, Game, Team } from "@/db/schema";
 import { statusOf, type GameStatus } from "./season";
 
 export type TeamView = {
@@ -34,9 +34,7 @@ export type GameView = {
   awaySog: number | null;
   venue: string | null;
   attendance: number | null;
-  homeAudioUrl: string | null;
-  awayAudioUrl: string | null;
-  videoUrl: string | null;
+  broadcasters: Broadcaster[];
   hasBoxscore: boolean;
 };
 
@@ -78,9 +76,7 @@ export function gameView(g: GameWithTeams): GameView {
     awaySog: g.awaySog,
     venue: g.venue,
     attendance: g.attendance,
-    homeAudioUrl: g.homeAudioUrl,
-    awayAudioUrl: g.awayAudioUrl,
-    videoUrl: g.videoUrl,
+    broadcasters: g.broadcasters ?? [],
     hasBoxscore: g.boxscoreLoaded,
   };
 }
@@ -99,4 +95,14 @@ export function sortForFeatured(views: GameView[], featuredId: number): GameView
 export function involves(g: { home: { id: number }; away: { id: number } } | { homeTeamId: number; awayTeamId: number }, teamId: number): boolean {
   if ("home" in g) return g.home.id === teamId || g.away.id === teamId;
   return g.homeTeamId === teamId || g.awayTeamId === teamId;
+}
+
+/** Who carries a game, from the schedule's broadcaster lists. Names only: the feed gives no links. */
+export function broadcastNames(list: Broadcaster[] | null | undefined): string[] {
+  const names: string[] = [];
+  for (const b of list ?? []) {
+    const name = b.kind === "home_video_fr" && !list!.some((o) => o.name === b.name && o.kind !== "home_video_fr") ? `${b.name} (French)` : b.name;
+    if (!names.includes(name) && !names.includes(b.name)) names.push(name);
+  }
+  return names;
 }
