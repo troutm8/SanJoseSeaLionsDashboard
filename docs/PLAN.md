@@ -1,0 +1,326 @@
+# San Jose Sea Lions Dashboard — 2026-27 Season Plan
+
+Written 2026-12-06. Status: **plan agreed 2026-12-06 (decisions in section 11). Nothing built yet.**
+
+This plan follows the Barracuda dashboard (`~/code/BarracudaDashboard`, docs/PLAN.md there),
+which itself follows the Sharks dashboard (`~/code/SharksDashboard`). Same stack, same
+conventions, same "derive, validate at the boundary" discipline.
+
+The PWHL runs on **the same HockeyTech LeagueStat feed as the AHL**, so the Barracuda code is
+the template, not the Sharks code. Most of the work is changing settings, the points system and
+the playoff picture, and adding back the stats the AHL feed lacked but the PWHL feed has.
+
+## 1. What we are building
+
+A personal dashboard for the Sea Lions' first PWHL season, with the rest of the league as
+context. At a glance it should answer: are they playing now and what's the score, when is the
+next game and where can I watch it, how did the last game go, and where they stand against the
+Western Conference playoff line.
+
+Assumptions (same as the other two sites):
+
+- Personal, non-commercial, no login. Free tiers on Neon, Vercel and GitHub Actions.
+- Scope: the 30-game regular season (15 at home) and the Walter Cup Playoffs if they get there.
+- Same pages and navigation as the Barracuda site unless section 3 says otherwise.
+
+Where things stand on 2026-12-06: the Sea Lions are 0-0-0-1, with 0 points and 29 games left.
+They lost their opener 3-1 to Minnesota at SAP Center on 2026-12-05 in front of 17,435 fans
+(Chan 20 saves on 22 shots; San Jose outshot Minnesota 32-23). Next game: Seattle at SAP
+Center, Wednesday 2026-12-09, 7 p.m. Pacific.
+
+## 2. The 2026-27 calendar
+
+| Date | Event | What it means for the dashboard | Verified |
+|---|---|---|---|
+| 2026-11-29 | Preseason vs Seattle at Tech CU Arena (won 3-1) | Preseason is season id 10; stored but hidden | Feed |
+| 2026-12-04 | First PWHL regular-season game | Backfill start | Feed |
+| 2026-12-05 | Sea Lions' first game and home opener | — | Feed, press |
+| 2027-04-18 | Last scheduled regular-season game | Standings freeze | Feed |
+| Late April 2027 | Walter Cup Playoffs, 8 teams, 3 rounds | New season id in the feed; bracket page | Press |
+
+**Still to find** before they go in `MILESTONES`: any midseason breaks (international windows,
+All-Star) and the trade deadline. As with the AHL deadline, the site won't show a date it's
+guessing.
+
+## 3. What carries over from the Barracuda site, page by page
+
+| Page | Verdict | What changes |
+|---|---|---|
+| Home | Keep | Records use the PWHL's 3-2-1-0 columns (section 4). Watch links come from the feed's `broadcasters` field (e.g. Ion). |
+| Scores | Keep | League scoreboard from the scorebar feed. With 12 teams, most days have 0 to 3 games. |
+| Schedule | Keep | 30 games. Broadcaster, attendance, venue. |
+| Game | Keep, **richer than Barracuda** | Restores hits, faceoffs, blocks and skater ice time, which the AHL feed lacked. Team-stat panel: shots, hits, faceoff %, power play, PIM. Play-by-play includes blocked shots, hits and faceoffs. |
+| Standings | Rebuild views | **Conference view with a top-4 playoff line** (replaces Barracuda's division view). League view stays. Columns: GP, PTS, W, OTW, OTL, L, PCT, GF, GA, STK, GR. |
+| Roster | Keep | Adds shoots, hometown and the rookie flag. TOI, hits and faceoffs come back. |
+| Player | Keep | Game log, career by season (most players have 2023-24 onward, plus earlier leagues where the feed has them), headshot. |
+| Team | Keep | League ranks on goals, power play, penalty kill, shots, faceoff %, hits. |
+| Stats | Keep | League leaders with TOI, S%, faceoffs, hits, blocks. Rookies filter. |
+| Rankings | Keep | Power rating and simulated playoff odds, adapted to 12 teams and the 3-2-1-0 system. |
+| Moves | Keep | Signings, LTIR, releases and trades. Very busy at a franchise's launch. |
+| Playoff bracket | **New, by April** | The feed serves brackets (checked against the 2026 playoffs, season 9). |
+
+### Dropped
+
+- **No expected goals.** MoneyPuck and similar sites don't cover the PWHL. Like the
+  Barracuda site, the power rating uses shot share instead (section 7).
+- **No past standings.** The feed has no history, so we keep our own daily snapshots (Barracuda
+  approach: the points chart reads from games; daily snapshots from day one).
+- **No audio links yet.** The feed's `audioUrl`/`videoUrl` fields were empty for game 367;
+  watching info comes from `broadcasters` instead.
+
+### Gained compared to the Barracuda site
+
+Hits, faceoffs (with who took them), blocked shots, skater ice time, shot type (wrist, slap,
+snap, backhand, tip), and both shot locations *and* blocked-shot locations in play-by-play.
+Shot quality ("Quality on net", "Non quality goal" and so on) is still there, as in the AHL.
+
+## 4. Hockey rules that differ
+
+- **3-2-1-0 points.** Regulation win 3, overtime or shootout win 2, overtime or shootout loss 1,
+  regulation loss 0. Records are **W-OTW-OTL-L** (the feed's order: `regulation_wins`,
+  `non_reg_wins`, `non_reg_losses`, `losses`). OTL covers both overtime and shootout losses;
+  the game's `overtime` and `shootout` flags tell them apart where we want to show it.
+  `outcomeFor`, `Split`, the record formatter and the simulation all change. This is the single
+  biggest logic change from the Barracuda site.
+- **Points percentage = points ÷ (3 × GP).** Confirmed: Toronto at 1 GP with an OT win shows
+  .667.
+- **Two conferences of six, no divisions.** West: Detroit Clutch, Minnesota Frost, San Jose Sea
+  Lions, Seattle Torrent, Vancouver Goldeneyes, Vegas Vanguards. East: Boston, Hamilton,
+  Montréal, New York, Ottawa, Toronto. 18 games in-conference, 12 out.
+- **Playoffs: top 4 per conference, 8 teams, 3 rounds.** First round is best-of-three, then
+  best-of-five conference finals and Walter Cup final. New wrinkle: each conference's first
+  seed **picks** its first-round opponent (3rd or 4th seed). The bracket page and the
+  simulation must handle that choice; the simulation only needs to model making the top 4,
+  plus "first in conference" as a second column.
+- **Tiebreakers.** The feed's `rank` is used as given (Barracuda lesson). The PWHL's published
+  tiebreak order still needs checking before the playoff line is trusted late in the season.
+
+## 5. Data source (probed 2026-12-06)
+
+HockeyTech's LeagueStat feed, which thepwhl.com renders from. Base
+`https://lscluster.hockeytech.com/feed/index.php` with `client_code=pwhl`, `league_id=1`,
+`site_id=0`, `lang=en` and a public `key` (two community-known keys both answered; Phase 0
+confirms which one thepwhl.com itself serves, as was done for the AHL).
+
+| Need | Query | Result on 2026-12-06 |
+|---|---|---|
+| Seasons, conferences, teams | `statviewfeed&view=bootstrap&season=latest` | Current season **11** (regular), preseason 10, 2026 playoffs 9; 12 teams; 2 conferences |
+| League schedule and results | `modulekit&view=schedule&season_id=11` | **180 games**, 2026-12-05 to 2027-04-18, 30 per team |
+| Sea Lions | team id **13**, code **SJ** | 30 games, 15 home at SAP Center |
+| Live scoreboard | `modulekit&view=scorebar&numberofdaysahead=N&numberofdaysback=N` | Status, period, clock, score, records. Includes preseason games. |
+| Standings | `statviewfeed&view=teams&groupTeamsBy=conference&context=overall&season=11` | W, OTW, OTL, L, PTS, PCT, GF, GA, streak, games remaining |
+| Roster | `statviewfeed&view=roster&team_id=13&season_id=11` | 25 players (13 F, 8 D, 4 G), with shoots, height, hometown, birthdate |
+| League skaters / goalies | `statviewfeed&view=players&season=11&position=skaters` (or `goalies`) | 190 skaters, with TOI, hits, blocks, faceoffs, S% |
+| Box score | `statviewfeed&view=gameSummary&game_id=ID` | Skaters with TOI, hits, blocks, faceoffs; goalies; three stars; shots by period; attendance; duration; officials |
+| Play-by-play | `statviewfeed&view=gameCenterPlayByPlay&game_id=ID` | 177 events in game 367: shots (55, = 32 + 23 SOG), goals, blocked shots, hits, faceoffs, penalties, goalie changes, with x/y |
+| Transactions | `statviewfeed&view=transactions&season=11` | League-wide; filter in code |
+| Bracket | `modulekit&view=brackets&season_id=9` | 2026 playoffs |
+| Logos, headshots | `assets.leaguestat.com/pwhl/logos/50x50/13.png`, `…/pwhl/120x160/{playerId}.jpg` | Served |
+
+Traps carried over from the Barracuda notes, all of which apply here too: parenthesis-wrapped
+JSON on `statviewfeed`; numbers as strings; rows nested at `[0].sections[].data[].row`;
+`date_time_played` is local time mislabelled UTC (use `GameDateISO8601`); playoffs are a
+separate season id; the standings `date` parameter is ignored.
+
+New ones seen in PWHL payloads:
+
+- **The scratched backup goalie appears in the box score** with null ice time and zeros (both
+  teams in game 367). Filter on ice time, same as the AHL.
+- **Goals appear twice** in play-by-play (a `shot` with `isGoal`, and a `goal`). Store shots;
+  take goal details (assists, strength) from the `goal` events / box score.
+- **Shot coordinates are not obviously normalized by end.** In the one game we have, the Sea
+  Lions' (home) shots averaged x≈106 and 112 in periods 1-2 but 237 in period 3. One game is
+  too few to say; calibrate in Phase 3 over several games before trusting the AHL assumption
+  that "home always shoots at low x."
+- **Preseason is in the scorebar** (season 10). Hide it by default, as on the Sharks site.
+- **Team names in the feed don't always match the press.** The feed says "Vegas Vanguards"; some
+  coverage still says "PWHL Las Vegas". Use the feed.
+
+### Unverified until a game is live
+
+How fresh live scores are. The AHL measurement (clock updates every 30 to 160 seconds) probably
+holds, since it's the same system, but it should be re-measured on Wednesday's game (Seattle at
+San Jose, 7 p.m. Pacific). The 20-second poll stays unless that measurement says otherwise.
+
+## 6. Data model
+
+Start from the Barracuda schema (13 tables). Changes:
+
+- `games`: keep. Add `broadcasters` (JSON list of name and logo); keep `attendance`, `overtime`,
+  `shootout`. `homeSog`/`awaySog` from box scores.
+- `players`: keep; add `shoots`, `hometown`. Positions arrive as C, LW, RW, LD, RD, G; store as
+  given, plus a derived F/D/G group.
+- Box scores, goalie lines and play-by-play load for **every league game**, not just the Sea
+  Lions' (decision 3). About 180 games a season, so the cost is small.
+- `game_skater_stats`: **put back** hits, blocks, faceoff attempts and wins, and TOI (all
+  populated for all 38 skaters in game 367).
+- `game_goalie_stats`: unchanged from Barracuda.
+- `game_events`: shots and blocked shots with coordinates, shot type and quality. Hits and
+  faceoffs are counted in box scores already; storing them as events is optional and only useful
+  for a hit map (not planned).
+- `standings_snapshots`: columns become `regulationWins`, `otWins`, `otLosses`, `losses`,
+  `points`, `pct`, `gamesRemaining`, keyed by conference.
+- `skater_season_stats`, `goalie_season_stats`, `team_season_stats`: keep; add the restored
+  columns.
+- `transactions`, `odds_snapshots`, `ingest_runs`: unchanged.
+
+## 7. Power rating and playoff odds
+
+**Power rating.** Same published-weights approach as the Barracuda site: points percentage 40,
+goal differential 25, shot share 20, last five 15. Shot share comes straight from the stored
+box scores, which cover every game, so it is exact (Barracuda had to sum player tables). "Last ten" becomes "last five" for a 30-game
+season. With only one game played, early rankings are close to noise; the page says so until
+each team has played about five games.
+
+**Playoff odds.** Reuse `simulate.ts` (10,000 seeded runs of the remaining schedule), changed
+for:
+
+- 3-2-1-0 outcomes: each simulated game is decided in regulation, overtime or a shootout, with
+  the overtime/shootout rate taken from the league so far (a fixed prior early on).
+- Top 4 of 6 per conference qualify; also report odds of finishing first (the seed that picks
+  its opponent).
+- Re-tune the "phantom games" prior for a 30-game season and expansion teams with no history.
+  Nothing is fitted to past seasons; the page says so.
+
+## 8. Technology and reuse
+
+Same stack: Next.js 15, Tailwind 4, Drizzle, PGlite locally, Neon in production, Zod, Vitest,
+Playwright, GitHub Actions, Vercel pinned to `cle1` beside Neon's us-east-2. Copy the files
+rather than share a package, as the previous two plans decided.
+
+- **Copy nearly as is from Barracuda:** `db/client.ts`, `db/migrate.ts`, `ingest/http.ts`,
+  `cli.ts`, `format.ts`, `season.ts` helpers, `Card`, `Sparkline`, `Headshot`, `TeamName`,
+  `TeamLogo`, `LiveScoreboard`, `LiveGameCard`, `/api/live`, configs, both workflows,
+  `scripts/screenshots.mjs`.
+- **Adapt:** `sources/hockeytech.ts` (client code, league and site ids, key, the restored
+  fields, the new standings columns), `schema.ts`, `derive.ts` (3-2-1-0 records, conference
+  playoff line), `simulate.ts`, `views.ts`, `queries.ts`, every page, `ShotMap` (calibration),
+  smoke tests. New fixtures captured from real PWHL payloads.
+- **Bring back from the Sharks site:** box-score columns and the team-stat panel for hits,
+  faceoffs, blocks and TOI, which the Barracuda port removed.
+- **Write new:** the conference standings view and the bracket page (by April).
+- **Branding:** replace "Barracuda" text and colors throughout with the Sea Lions'. Colors to be
+  taken from the team's logo; see decision 7.
+
+Ingest schedule: the nightly refresh as on Barracuda; score refreshes every 15 minutes during the
+PWHL game window. PWHL games start as early as 11 a.m. Pacific on weekends (2 p.m. Eastern) and
+as late as 7 p.m. Pacific, so the window is roughly 17:00-07:59 UTC.
+
+## 9. Build steps
+
+Each phase ends with something that runs and is checked before the next starts.
+
+**Phase 0: Scaffold.**
+- Copy the Barracuda shell into this repo; rename to Sea Lions throughout.
+- Pick the color palette from the Sea Lions logo; replace the Barracuda colors.
+- Confirm which public key thepwhl.com's stats pages serve, and that the feed answers our own
+  `sealions-dashboard/0.1` user agent.
+- Done when `pnpm dev` shows an empty Sea Lions site and typecheck, test and build pass.
+
+**Phase 1: Data in.**
+- Adapter (`sources/hockeytech.ts`) for the PWHL: client code, league, season, the 3-2-1-0
+  standings columns, and the restored hits, faceoffs, blocks and TOI fields.
+- Fixtures from real PWHL payloads, with parser tests.
+- Schema and migration (section 6).
+- Ingest jobs for teams, schedule, scores, standings, box scores, play-by-play, roster,
+  transactions and stats, plus the `today`, `nightly` and `backfill` bundles. Box scores load
+  for every league game; preseason is stored but hidden.
+- Done when a backfill runs cleanly and records derived from stored games match the official
+  standings for all 12 teams.
+
+**Phase 2: Core pages.**
+- Home, `/api/live` and the live overlay, scores, schedule, game page and conference standings
+  with the top-4 line.
+- Measure live score latency during Sea Lions vs Seattle, Wednesday 2026-12-09.
+- Done when every page renders from real data and the smoke tests pass for these routes.
+
+**Phase 3: Players and team.**
+- Roster, player, team and stats (league leaders) pages.
+- Shot maps, calibrated over every game played by then. Hidden if orientation can't be
+  settled.
+- Done when shot counts on the map match box-score shots for every Sea Lions game.
+
+**Phase 4: Rankings, odds and moves.**
+- Power rating (section 7).
+- Playoff-odds simulation for 3-2-1-0 and top 4 per conference, including odds of finishing
+  first. Odds history replayed from the start of the season.
+- Moves page (transactions).
+- Done when every simulated run fills exactly four playoff places per conference, and the
+  simulation tests pass.
+
+**Phase 5: Deploy.**
+- New Neon project; `DATABASE_URL` in `.env`, as a GitHub secret and in Vercel.
+- Run the backfill from GitHub Actions; enable the nightly and game-window crons.
+- Vercel project `sealions-dashboard`, functions pinned to `cle1`.
+- CI with the Playwright smoke tests against Neon.
+- Done when every route works on production, on desktop and phone, and the build log and
+  README are updated.
+
+**Phase 6, by late April: Playoffs.**
+- Playoff season id and bracket page, including the first seed's choice of opponent.
+
+## 10. Risks
+
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| Key rotated or access blocked | Medium | Key in an env var; gentle request rate; site keeps serving stored data; refetch the key from thepwhl.com's widget |
+| Terms of use | Low for personal use | Non-commercial, attributed, server-side, cached, no public API |
+| Tiny sample early | Certain | Rankings and odds labelled as early-season; shrinkage in the simulation |
+| Shot-map orientation wrong | Medium | Calibrate across games before shipping the map; hide it if unresolved |
+| Payload changes | Medium | Zod, fixtures, one adapter, loud failure |
+| Expansion-team roster churn | High | Nightly roster and transactions; game stats keep the team at game time |
+| PGlite two-process corruption | Medium | Same rule: one process at a time |
+
+## 11. Decisions (made 2026-12-06)
+
+1. Playoff odds: **included**, from our own simulation (section 7).
+2. Repository: already public on GitHub; stays public, like the other two.
+3. Box scores and play-by-play: **every league game**, not just the Sea Lions'.
+4. Feed key: **the public key thepwhl.com's own stats pages serve**. Phase 0 confirms which one
+   that is.
+5. Hosting: **a new Neon project**; Vercel for the site, as on the other two (project name
+   `sealions-dashboard`).
+6. No "Firsts" page.
+7. Colors: **taken from the Sea Lions logo**.
+8. No links to the Sharks or Barracuda dashboards.
+
+## 12. Sources
+
+- Live probes on 2026-12-06 of every query in section 5 (fixtures saved for Phase 1).
+- [PWHL announces 2026-27 regular-season schedule (PWHL)](https://www.thepwhl.com/en/news/2026/october/02/pwhl-announces-2026-27-regular-season-schedule)
+- [PWHL 2026-27 schedule, conference alignments and playoff format (The Ice Garden)](https://www.theixsports.com/the-ice-garden/pwhl-2026-27-schedule-conference-alignments-playoff-format/)
+- [2026-27 PWHL season preview (Yahoo Sports)](https://sports.yahoo.com/articles/2026-27-pwhl-season-preview-203607556.html)
+- [San Jose Sea Lions announce inaugural roster (PWHL)](https://www.thepwhl.com/en/news/2026/december/04/san-jose-sea-lions-announce-inaugural-2026-27-roster)
+- [2026–27 PWHL season (Wikipedia)](https://en.wikipedia.org/wiki/2026%E2%80%9327_PWHL_season)
+- Barracuda dashboard plan and build log: `~/code/BarracudaDashboard/docs/PLAN.md`.
+- Sharks dashboard plan and build log: `~/code/SharksDashboard/docs/PLAN.md`.
+
+## 13. Build log and deviations from the plan
+
+Append here when a piece of work is finished. This is the handoff between sessions and machines.
+
+**2026-12-06.** Plan written, then decisions made (section 11). Sharks and Barracuda code and plans read; PWHL feed probed. Nothing
+built, nothing committed.
+
+**2026-12-06, later. Phase 0 done.** The Barracuda code (commit 3814332) copied in and renamed.
+
+- **Feed key confirmed:** thepwhl.com's stats pages load
+  `lscluster.hockeytech.com/statview-1.4.1/js/client/pwhl/base.r1.js`, whose `appKey` is
+  `694cfeed58c932ee`. That is now the default; `client_code=pwhl`, `league_id=1`, `site_id=0`.
+  `pnpm ingest teams` through our own `http.ts`, with the `sealions-dashboard/0.1` user agent,
+  loaded all 12 clubs.
+- **Colors from the logo**, read from the pixels of `assets.leaguestat.com/pwhl/logos/13.png`:
+  navy `#0a233e`, blue `#2a72b9`, orange `#f78f25`. The header is navy, links and the featured
+  team blue, cut lines and stars orange; dark mode uses lighter tints. The CSS tokens were
+  renamed from `teal`/`orange` to `brand`/`brand-deep`/`accent`.
+- **Settings:** season 11 (`PWHL_SEASON_ID`), team 13, 30 games, 2026-12-04 to 2027-04-18.
+  AHL milestones removed.
+- **Visible text** changed to Sea Lions and PWHL; the moves page lost its "with the Sharks"
+  count, which only made sense for an AHL affiliate.
+- **Checked:** typecheck, 51 unit tests (one pace test changed from 72 to 30 games) and the
+  build pass. Every list page returns 200 and renders on desktop and phone against an empty
+  database.
+
+Left on purpose for Phase 1: the adapter's PWHL fields, fixtures and their tests, records logic,
+`PLAYOFF_FORMAT`, and code comments that describe AHL behavior. Until then the home page shows
+AHL-shaped labels ("Western Conference Division", W-L-OTL-SOL, "Last 10", "Division race").

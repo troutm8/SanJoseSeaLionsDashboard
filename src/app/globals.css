@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+:root {
+  /* Sea Lions logo: navy #0a233e, blue #2a72b9, orange #f78f25. */
+  --bg: #f4f6f9;
+  --fg: #0f1a2a;
+  --muted: #5b6878;
+  --card: #ffffff;
+  --line: #d9e0e8;
+  --soft: #e9eef4;
+  --win: #1f7a4d;
+  --loss: #b3261e;
+  --otl: #b26a00;
+  --live: #c2410c;
+  --brand: #2a72b9;
+  --brand-deep: #0a233e;
+  --accent: #f78f25;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1522;
+    --fg: #e6edf5;
+    --muted: #93a3b5;
+    --card: #111e2e;
+    --line: #22354b;
+    --soft: #172739;
+    --win: #4ade80;
+    --loss: #f87171;
+    --otl: #fbbf24;
+    --live: #fb923c;
+    --brand: #6aa8e6;
+    --brand-deep: #0a233e;
+    --accent: #ff9e45;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-win: var(--win);
+  --color-loss: var(--loss);
+  --color-otl: var(--otl);
+  --color-live: var(--live);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-accent: var(--accent);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+table.data th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.data td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.data tr:last-child td {
+  border-bottom: 0;
+}
+table.data td.r,
+table.data th.r {
+  text-align: right;
+}
+table.data tr.featured td {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  font-weight: 600;
+}
+table.data tr.cutline td {
+  border-bottom: 2px dashed var(--accent);
+}
+
+.scroll-x {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
