@@ -439,3 +439,22 @@ odds history from opening night). This phase tuned and checked it:
 
 Process note: running Prettier on a page reformatted it to 80 columns, since the repo has no
 Prettier config and its code runs long lines. Reverted; do not run a formatter here.
+
+**2026-12-06, night. Live latency rehearsal: Detroit at Vegas (game 370).**
+
+A recorder polled the scorebar and the game summary every 15 seconds from before puck drop to
+the end of its window, early in overtime (4-4; it stopped before the result). 123 changes to
+the summary, 91 to the scorebar.
+
+- **Goals reach both feeds together.** All 8 goals showed up in the scorebar and the summary
+  in the same 15-second poll, except one, where the summary led by one poll (16 s). The live
+  overlay (`/api/live`, 20 s server cache, 15 s browser cache) therefore lags the feed by
+  under a minute at worst, and the feed itself is as fast as anything we can read.
+- **The scorebar clock is coarse.** Its game clock changed every 64 s at the median and once
+  sat still for 19 minutes, while the summary's shot counts moved every few seconds. Its
+  `cache-control: max-age=240` header is not honored upstream (changes arrive far faster), but
+  the clock should be read as approximate.
+- Overtime reads "1st OT" with period 4, as `periodTypeOf` expects.
+
+Still to do: the real measurement, Sea Lions vs Seattle, Wednesday 2026-12-09, against the
+deployed site.
