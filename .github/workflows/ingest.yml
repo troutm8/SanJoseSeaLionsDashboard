@@ -1,13 +1,13 @@
 name: Ingest data
 
 on:
-  # Schedule off until Phase 5 (no database yet). Re-enable these lines then.
-  # schedule:
-  #   # Nightly full refresh at 04:17 Pacific (11:17 UTC during PST, 12:17 UTC during PDT; both are quiet hours).
-  #   - cron: "17 11 * * *"
-  #   # Score refresh every 15 minutes through the game window, from weekend afternoons to late Pacific games (19:00-07:59 UTC).
-  #   - cron: "*/15 19-23 * * *"
-  #   - cron: "*/15 0-7 * * *"
+  schedule:
+    # Nightly full refresh at 03:17 Pacific (11:17 UTC during PST, 04:17 PDT; quiet hours either way).
+    - cron: "17 11 * * *"
+    # Score refresh every 15 minutes through the game window. PWHL starts run from noon Eastern
+    # to 10 p.m. Eastern (7 p.m. Pacific), so 17:00-07:59 UTC covers every game to its end.
+    - cron: "*/15 17-23 * * *"
+    - cron: "*/15 0-7 * * *"
   workflow_dispatch:
     inputs:
       job:
