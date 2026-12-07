@@ -1,12 +1,16 @@
 import type { GameEvent } from "@/db/schema";
+import { orient } from "@/lib/rink";
 
 /**
  * A rink, 200 by 85 feet, with stored coordinates in feet from centre ice (x -100..100, y
- * -42.5..42.5). Shots are mirrored so the featured team always attacks to the right and the
- * opponent to the left, which makes a season of shots comparable. The feed carries shots on
- * goal only: no missed or blocked attempts.
+ * -42.5..42.5). Shots are rotated so the featured team always attacks to the right and the
+ * opponent to the left, which makes a season of shots comparable (see `lib/rink.ts`). Shots
+ * on goal and goals only; the feed has no missed shots, and blocked ones are not drawn.
  */
-export type Shot = Pick<GameEvent, "typeDescKey" | "x" | "y" | "teamId" | "quality" | "period" | "timeInPeriod" | "player1Id">;
+export type Shot = Pick<GameEvent, "typeDescKey" | "x" | "y" | "teamId" | "quality" | "period" | "timeInPeriod" | "player1Id"> & {
+  /** Whether the shooting team was at home, which fixes its direction of attack. */
+  shooterIsHome?: boolean | null;
+};
 
 export function ShotMap({
   shots,
@@ -26,12 +30,11 @@ export function ShotMap({
   const r = 28 * scale; // corner radius, 28 ft
 
   const pts = shots
-    .filter((s) => s.x != null && s.y != null)
+    .filter((s) => s.x != null && s.y != null && s.typeDescKey !== "blocked-shot")
     .map((s) => {
       const mine = s.teamId === featuredId;
-      // Attack right for the featured team, left for the opponent.
-      const flip = mine ? s.x! < 0 : s.x! > 0;
-      return { ...s, mine, px: flip ? -s.x! : s.x!, py: flip ? -s.y! : s.y! };
+      const p = orient({ x: s.x!, y: s.y!, shooterIsHome: s.shooterIsHome }, mine);
+      return { ...s, mine, px: p.x, py: p.y };
     });
 
   const label = (s: (typeof pts)[number]) =>

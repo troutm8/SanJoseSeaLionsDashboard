@@ -4,9 +4,9 @@ import { Card, Empty } from "@/components/Card";
 import { ShotMap, ShotMapLegend } from "@/components/ShotMap";
 import { Sparkline } from "@/components/Sparkline";
 import { TeamLogo } from "@/components/TeamLogo";
-import { computeRecord, finishedGames, rankOf, seasonSeries, splitPoints, splitText, type Split } from "@/lib/derive";
+import { boxTotals, computeRecord, finishedGames, rankOf, seasonSeries, splitPoints, splitText, type Split } from "@/lib/derive";
 import { fmtYmd, ordinal, signed } from "@/lib/format";
-import { getFeaturedTeam, getLatestStandings, getLatestTeamSeason, getTeamGames, getTeamMap, getTeamShotEvents } from "@/lib/queries";
+import { getAllFinals, getFeaturedTeam, getLatestStandings, getLatestTeamSeason, getTeamGames, getTeamMap, getTeamShotEvents } from "@/lib/queries";
 import { POINTS, TEAM_ID, TEAM_NAME } from "@/lib/season";
 import { teamView } from "@/lib/views";
 
@@ -14,7 +14,9 @@ export const metadata: Metadata = { title: "Team" };
 
 type Stat = { label: string; value: number | null; fmt: (v: number) => string; higherIsBetter: boolean; all: (number | null)[] };
 
-function StatRows({ stats }: { stats: Stat[] }) {
+function StatRows({ stats, teams }: { stats: Stat[]; teams: number }) {
+  // Top and bottom quarter of the league, so three of twelve each way.
+  const band = Math.max(1, Math.round(teams / 4));
   return (
     <table className="data w-full text-sm">
       <thead>
@@ -34,7 +36,7 @@ function StatRows({ stats }: { stats: Stat[] }) {
             <tr key={s.label}>
               <td>{s.label}</td>
               <td className="r font-semibold tabular">{s.value == null ? "—" : s.fmt(s.value)}</td>
-              <td className={`r tabular ${rank == null ? "" : rank <= 8 ? "text-win" : rank >= 25 ? "text-loss" : ""}`}>{rank ? ordinal(rank) : "—"}</td>
+              <td className={`r tabular ${rank == null ? "" : rank <= band ? "text-win" : rank > teams - band ? "text-loss" : ""}`}>{rank ? ordinal(rank) : "—"}</td>
               <td className="r text-muted tabular">{avg == null ? "—" : s.fmt(avg)}</td>
             </tr>
           );
@@ -45,7 +47,15 @@ function StatRows({ stats }: { stats: Stat[] }) {
 }
 
 export default async function TeamPage() {
-  const [featured, games, teamMap, teamSeason, standings, shots] = await Promise.all([getFeaturedTeam(), getTeamGames(TEAM_ID), getTeamMap(), getLatestTeamSeason(), getLatestStandings(), getTeamShotEvents(TEAM_ID)]);
+  const [featured, games, teamMap, teamSeason, standings, shots, leagueFinals] = await Promise.all([
+    getFeaturedTeam(),
+    getTeamGames(TEAM_ID),
+    getTeamMap(),
+    getLatestTeamSeason(),
+    getLatestStandings(),
+    getTeamShotEvents(TEAM_ID),
+    getAllFinals(),
+  ]);
   if (!featured) return <Empty>No data yet.</Empty>;
   const regular = games.filter((g) => g.gameType === 2);
   const record = computeRecord(TEAM_ID, regular, teamMap);
@@ -58,11 +68,15 @@ export default async function TeamPage() {
   const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
   const n = (v: string | number | null | undefined) => (v == null ? null : Number(v));
   const perGame = (v: number | null | undefined, gp: number | null | undefined) => (v != null && gp ? v / gp : null);
+  const box = boxTotals(leagueFinals);
+  const myBox = box.get(TEAM_ID);
+  const boxes = [...box.values()];
+  const foPct = (b: { faceoffWins: number; faceoffAttempts: number }) => (b.faceoffAttempts ? b.faceoffWins / b.faceoffAttempts : null);
   const share = (r: (typeof ts)[number]) => (r.shotsFor != null && r.shotsAgainst != null && r.shotsFor + r.shotsAgainst > 0 ? r.shotsFor / (r.shotsFor + r.shotsAgainst) : null);
   const stats: Stat[] =
     mine && myRow
       ? [
-          { label: "Points %", value: n(myRow.pointPctg), fmt: (v) => v.toFixed(3).replace(/^0/, ""), higherIsBetter: true, all: st.map((r) => n(r.pointPctg)) },
+          { label: "Points %", value: n(myRow.pointPctg), fmt: (v) => v.toFixed(3).replace(/^0/, ""), higherIsBetter: true, all: st.map((r) => (r.gamesPlayed ? n(r.pointPctg) : null)) },
           { label: "Goals for / game", value: perGame(myRow.goalsFor, myRow.gamesPlayed), fmt: (v) => v.toFixed(2), higherIsBetter: true, all: st.map((r) => perGame(r.goalsFor, r.gamesPlayed)) },
           { label: "Goals against / game", value: perGame(myRow.goalsAgainst, myRow.gamesPlayed), fmt: (v) => v.toFixed(2), higherIsBetter: false, all: st.map((r) => perGame(r.goalsAgainst, r.gamesPlayed)) },
           { label: "Power play", value: n(mine.ppPct), fmt: pct, higherIsBetter: true, all: ts.map((r) => n(r.ppPct)) },
@@ -70,6 +84,14 @@ export default async function TeamPage() {
           { label: "Shots for / game", value: perGame(mine.shotsFor, mine.gamesPlayed), fmt: (v) => v.toFixed(1), higherIsBetter: true, all: ts.map((r) => perGame(r.shotsFor, r.gamesPlayed)) },
           { label: "Shots against / game", value: perGame(mine.shotsAgainst, mine.gamesPlayed), fmt: (v) => v.toFixed(1), higherIsBetter: false, all: ts.map((r) => perGame(r.shotsAgainst, r.gamesPlayed)) },
           { label: "Shot share", value: share(mine), fmt: pct, higherIsBetter: true, all: ts.map(share) },
+          ...(myBox
+            ? ([
+                { label: "Faceoffs won", value: foPct(myBox), fmt: pct, higherIsBetter: true, all: boxes.map(foPct) },
+                { label: "Hits / game", value: myBox.hits / myBox.gp, fmt: (v) => v.toFixed(1), higherIsBetter: true, all: boxes.map((b) => b.hits / b.gp) },
+                { label: "Blocked shots / game", value: myBox.blocks / myBox.gp, fmt: (v) => v.toFixed(1), higherIsBetter: true, all: boxes.map((b) => b.blocks / b.gp) },
+                { label: "Penalty minutes / game", value: myBox.pim / myBox.gp, fmt: (v) => v.toFixed(1), higherIsBetter: false, all: boxes.map((b) => b.pim / b.gp) },
+              ] satisfies Stat[])
+            : []),
         ]
       : [];
 
@@ -96,8 +118,11 @@ export default async function TeamPage() {
       </section>
 
       <Card title="Season stats" action={<span className="text-[11px] text-muted">Through {teamSeason?.date ?? "—"}</span>}>
-        {stats.length ? <StatRows stats={stats} /> : <Empty>No team stats loaded.</Empty>}
-        <p className="mt-2 text-[11px] text-muted">Shots are summed from the box scores of every game. Ranks are among all {teamMap.size} teams.</p>
+        {stats.length ? <StatRows stats={stats} teams={teamMap.size} /> : <Empty>No team stats loaded.</Empty>}
+        <p className="mt-2 text-[11px] text-muted">
+          Shots, faceoffs, hits, blocks and penalty minutes are summed from the box scores of every game. Ranks are among all {teamMap.size} teams; teams that have not
+          played yet are left out of a rank.
+        </p>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">

@@ -381,3 +381,33 @@ Deviations and findings:
 
 Still to do for Phase 2: the live latency measurement. A recorder is logging Detroit at Vegas
 tonight as a rehearsal; the real measurement is Sea Lions vs Seattle on Wednesday.
+
+**2026-12-06, evening. Phase 3: players, team and shot maps.**
+
+- **Shot maps calibrated** over all 17 games played (941 shots on goal). The feed fixes
+  direction for the whole game: the away team attacks +x and the home team -x, in every
+  period, in 16 of 17 games. The other 4% of shots come in short runs at the wrong end, where
+  the scorer evidently tagged the wrong net (the Sea Lions' opener has one early in the
+  third). The rule in `lib/rink.ts`: past a blue line, a shot was at the net it is nearest
+  (no one shoots on goal from her own zone); in the neutral zone, it follows the team's
+  direction. The old rule mirrored by sign alone, which put neutral-zone shots at the wrong
+  net. The game page also drew blocked shots as shots on goal and counted them as quality
+  chances; it now draws shots on goal and goals only, like the team and player maps.
+- **Done criterion met:** `check:data` now also checks that every shot on goal in a Sea Lions
+  game has a location, so the map count equals the box score. It passes for all games.
+- **Roster:** the PWHL's LD/RD positions put every defender under Forwards; fixed here and in
+  the league-leader position filter. Weight and draft, which the PWHL does not publish, gave
+  way to hometown. Hits, blocks, faceoff percentage and ice time per game added; goalies gain
+  shootout losses (SOL), and shutouts became SHO beside it. Missing headshots (four Sea
+  Lions) fall back to initials instead of a broken image.
+- **Player page:** right and left defense named; hits, blocks, faceoffs, ice time and
+  shootout line; game log adds hits, blocks and ice time and marks overtime losses; the
+  rolling points chart covers 5 games, not 10.
+- **Team page:** ranks colored for the top and bottom quarter of 12 teams, not of 32. Faceoff
+  percentage, hits, blocked shots and penalty minutes per game are summed from every box
+  score (`boxTotals`), which restores the penalty-minutes rank Phase 1 lost. Teams that have
+  not played are left out of a rank instead of ranking at .000.
+- **League leaders:** sorts for hits, blocks, faceoff percentage and ice time; rate leaders
+  need a quarter of the most games played (and of the most faceoffs, for FO%).
+
+Checked: 67 unit tests, 18 smoke tests (the new one: defenders under Defense), `check:data` clean, every page looked at on desktop.

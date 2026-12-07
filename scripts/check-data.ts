@@ -51,6 +51,9 @@ async function main() {
       // Blocks made by this side are blocked-shot events by the other side.
       const blocked = ev.filter((e) => e.teamId !== teamId && e.typeDescKey === "blocked-shot").length;
       if (onGoal !== sog) problems.push(`${side} shots pbp ${onGoal} vs box ${sog}`);
+      // Shot maps draw only shots with a location: every one must have one.
+      const placed = ev.filter((e) => e.teamId === teamId && e.typeDescKey !== "blocked-shot" && e.x != null && e.y != null).length;
+      if (placed !== onGoal) problems.push(`${side} shots on the map ${placed} vs pbp ${onGoal}`);
       if (skaterSog !== sog) problems.push(`${side} shots skaters ${skaterSog} vs box ${sog}`);
       if (g.lastPeriodType !== "SO" && goals !== score) problems.push(`${side} goals pbp ${goals} vs score ${score}`);
       if (blocked !== blocks) problems.push(`${side} blocks pbp ${blocked} vs box ${blocks}`);

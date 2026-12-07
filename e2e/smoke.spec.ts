@@ -115,6 +115,12 @@ test.describe("roster, players, team, moves", () => {
     await expect(page.getByRole("heading", { name: "This season", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Game log" })).toBeVisible();
   });
+  test("roster groups LD and RD players under Defense", async ({ page }) => {
+    await visit(page, "/roster");
+    const defense = page.getByRole("heading", { name: "Defense", level: 3 }).locator("..").locator("li");
+    expect(await defense.count()).toBeGreaterThanOrEqual(6);
+    await expect(defense.first()).toContainText(/[LR]D · /);
+  });
   test("team page ranks every stat among 12 teams", async ({ page }) => {
     await visit(page, "/team");
     await expect(page.locator("h1")).toContainText(FEATURED);

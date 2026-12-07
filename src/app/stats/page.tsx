@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import type { GoalieSeason, SkaterSeason } from "@/db/schema";
 import { Card, Empty } from "@/components/Card";
 import { TeamLogo } from "@/components/TeamLogo";
-import { num, pct3, signed } from "@/lib/format";
+import { fmtToi, num, pct3, signed } from "@/lib/format";
 import { getLatestGoalieSeason, getLatestSkaterSeason, getTeams } from "@/lib/queries";
 import { TEAM_ABBREV, TEAM_NAME } from "@/lib/season";
 import { teamView } from "@/lib/views";
@@ -11,6 +11,9 @@ import { teamView } from "@/lib/views";
 export const metadata: Metadata = { title: "Stats" };
 
 const pointsPerGame = (r: SkaterSeason) => (r.gamesPlayed ? (r.points ?? 0) / r.gamesPlayed : null);
+const faceoffPct = (r: SkaterSeason) => (r.faceoffAttempts ? (r.faceoffWins ?? 0) / r.faceoffAttempts : null);
+/** The PWHL lists defenders as LD and RD. */
+const isDefense = (pos: string | null) => !!pos && /D$/.test(pos);
 
 const SKATER_SORTS = {
   points: { label: "P", get: (r: SkaterSeason) => r.points },
@@ -20,6 +23,10 @@ const SKATER_SORTS = {
   ppGoals: { label: "PPG", get: (r: SkaterSeason) => r.ppGoals },
   shots: { label: "S", get: (r: SkaterSeason) => r.shots },
   pointsPerGame: { label: "P/GP", get: pointsPerGame },
+  hits: { label: "HIT", get: (r: SkaterSeason) => r.hits },
+  blocks: { label: "BLK", get: (r: SkaterSeason) => r.blocks },
+  faceoffPct: { label: "FO%", get: faceoffPct },
+  toi: { label: "TOI", get: (r: SkaterSeason) => r.toiPerGameSeconds },
 } as const;
 type SkaterSort = keyof typeof SKATER_SORTS;
 
@@ -27,7 +34,7 @@ const GOALIE_SORTS = {
   savePct: { label: "SV%", get: (r: GoalieSeason) => (r.savePct == null ? null : Number(r.savePct)), asc: false },
   gaa: { label: "GAA", get: (r: GoalieSeason) => (r.gaa == null ? null : Number(r.gaa)), asc: true },
   wins: { label: "W", get: (r: GoalieSeason) => r.wins, asc: false },
-  shutouts: { label: "SO", get: (r: GoalieSeason) => r.shutouts, asc: false },
+  shutouts: { label: "SHO", get: (r: GoalieSeason) => r.shutouts, asc: false },
   saves: { label: "SV", get: (r: GoalieSeason) => r.saves, asc: false },
 } as const;
 type GoalieSort = keyof typeof GOALIE_SORTS;
@@ -91,12 +98,13 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                     <th className="r">W</th>
                     <th className="r">L</th>
                     <th className="r">OTL</th>
+                    <th className="r">SOL</th>
                     <th className="r">SA</th>
                     <th className="r">SV</th>
                     <th className="r">GA</th>
                     <th className="r">GAA</th>
                     <th className="r">SV%</th>
-                    <th className="r">SO</th>
+                    <th className="r">SHO</th>
                     <th className="r">Min</th>
                   </tr>
                 </thead>
@@ -114,6 +122,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                       <td className="r tabular">{r.wins}</td>
                       <td className="r tabular">{r.losses}</td>
                       <td className="r tabular">{r.otLosses}</td>
+                      <td className="r tabular">{r.soLosses}</td>
                       <td className="r tabular">{r.shotsAgainst}</td>
                       <td className="r tabular">{r.saves}</td>
                       <td className="r tabular">{r.goalsAgainst}</td>
@@ -140,10 +149,17 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const pos = POS.includes(sp.pos as (typeof POS)[number]) ? (sp.pos as (typeof POS)[number]) : "all";
   const rookies = sp.rookies === "1";
   const s = SKATER_SORTS[sort];
-  const rows = (skaters?.rows ?? [])
-    .filter((r) => pos === "all" || (pos === "D" ? r.position === "D" : r.position !== "D"))
+  // Rate leaders need a workload: a quarter of the most games played, and for faceoffs, a
+  // quarter of the most attempts.
+  const all = skaters?.rows ?? [];
+  const minGp = Math.max(1, Math.floor(Math.max(0, ...all.map((r) => r.gamesPlayed ?? 0)) / 4));
+  const minFo = Math.max(1, Math.floor(Math.max(0, ...all.map((r) => r.faceoffAttempts ?? 0)) / 4));
+  const rate = sort === "pointsPerGame" || sort === "toi" || sort === "faceoffPct";
+  const rows = all
+    .filter((r) => pos === "all" || (pos === "D" ? isDefense(r.position) : !isDefense(r.position)))
     .filter((r) => !rookies || r.rookie)
-    .filter((r) => sort !== "pointsPerGame" || (r.gamesPlayed ?? 0) >= 5)
+    .filter((r) => !rate || (r.gamesPlayed ?? 0) >= minGp)
+    .filter((r) => sort !== "faceoffPct" || (r.faceoffAttempts ?? 0) >= minFo)
     .sort((a, b) => (s.get(b) ?? -Infinity) - (s.get(a) ?? -Infinity) || (b.points ?? 0) - (a.points ?? 0))
     .slice(0, limit);
 
@@ -184,11 +200,14 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                   <th className="r">+/-</th>
                   <th className="r">PIM</th>
                   <th className="r">PPG</th>
-                  <th className="r">PPA</th>
                   <th className="r">SHG</th>
                   <th className="r">GWG</th>
                   <th className="r">S</th>
                   <th className="r">S%</th>
+                  <th className="r">HIT</th>
+                  <th className="r">BLK</th>
+                  <th className="r">FO%</th>
+                  <th className="r">TOI</th>
                 </tr>
               </thead>
               <tbody>
@@ -210,11 +229,14 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                     <td className="r tabular">{signed(r.plusMinus)}</td>
                     <td className="r tabular">{r.pim}</td>
                     <td className="r tabular">{r.ppGoals}</td>
-                    <td className="r tabular">{r.ppAssists}</td>
                     <td className="r tabular">{r.shGoals}</td>
                     <td className="r tabular">{r.gwGoals}</td>
                     <td className="r tabular">{r.shots}</td>
                     <td className="r tabular">{num(r.shootingPct, 1)}</td>
+                    <td className={`r tabular ${sort === "hits" ? "font-semibold" : ""}`}>{r.hits ?? "—"}</td>
+                    <td className={`r tabular ${sort === "blocks" ? "font-semibold" : ""}`}>{r.blocks ?? "—"}</td>
+                    <td className={`r tabular ${sort === "faceoffPct" ? "font-semibold" : ""}`}>{faceoffPct(r) == null ? "" : num(100 * faceoffPct(r)!, 1)}</td>
+                    <td className={`r tabular ${sort === "toi" ? "font-semibold" : ""}`}>{fmtToi(r.toiPerGameSeconds)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -222,6 +244,12 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           </div>
         ) : (
           <Empty>No skater stats loaded.</Empty>
+        )}
+        {rate && (
+          <p className="mt-2 text-[11px] text-muted">
+            Rate leaders need at least {minGp} game{minGp === 1 ? "" : "s"}
+            {sort === "faceoffPct" ? ` and ${minFo} faceoffs` : ""}. TOI is ice time per game.
+          </p>
         )}
         <More limit={limit} href={href({ sort, pos, n: "all" })} />
       </Card>

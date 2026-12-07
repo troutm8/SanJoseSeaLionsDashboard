@@ -8,7 +8,7 @@ const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "screenshots";
 fs.mkdirSync(out, { recursive: true });
 
-const routes = ["/", "/scores", "/schedule", "/standings", "/standings?view=league", "/roster", "/moves", "/team", "/stats", "/rankings", "/games/367", "/players/353"];
+const routes = ["/", "/scores", "/schedule", "/standings", "/standings?view=league", "/roster", "/moves", "/team", "/stats", "/rankings", "/games/367", "/players/353", "/players/330"];
 
 const browser = await chromium.launch();
 for (const [name, viewport] of [

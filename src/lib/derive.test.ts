@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Game, StandingsRow, Team } from "@/db/schema";
-import { computeRecord, groupStandings, outcomeFor, playoffPicture, pointPct, pointsPace, powerRankings, powerRating, rankOf, recordPoints, seasonSeries, splitPoints, splitText, streaksByTeam } from "./derive";
+import { boxTotals, computeRecord, groupStandings, outcomeFor, playoffPicture, pointPct, pointsPace, powerRankings, powerRating, rankOf, recordPoints, seasonSeries, splitPoints, splitText, streaksByTeam } from "./derive";
 
 const SJ = 13;
 
@@ -124,5 +124,20 @@ describe("power rating", () => {
   it("ranks better teams first", () => {
     const r = powerRankings([input, { ...input, teamId: 2, pointPct: 0.7 }]);
     expect(r.map((x) => [x.teamId, x.rank])).toEqual([[2, 1], [1, 2]]);
+  });
+});
+
+describe("boxTotals", () => {
+  const side = (o: Partial<Record<"pim" | "hits" | "blocks" | "faceoffWins" | "faceoffAttempts", number>>) => ({ shots: 0, goals: 0, ppGoals: 0, ppOpps: 0, pim: 0, hits: 0, blocks: 0, faceoffWins: 0, faceoffAttempts: 0, ...o });
+  const summary = (home: ReturnType<typeof side>, away: ReturnType<typeof side>) => ({ home, away }) as never;
+  it("sums each team's side of every box score and skips games without one", () => {
+    const t = boxTotals([
+      { homeTeamId: 1, awayTeamId: 2, summary: summary(side({ pim: 4, hits: 10, faceoffWins: 30, faceoffAttempts: 55 }), side({ pim: 6, blocks: 3, faceoffWins: 25, faceoffAttempts: 55 })) },
+      { homeTeamId: 2, awayTeamId: 1, summary: summary(side({ hits: 5 }), side({ pim: 2, hits: 1 })) },
+      { homeTeamId: 1, awayTeamId: 3, summary: null },
+    ]);
+    expect(t.get(1)).toEqual({ gp: 2, pim: 6, hits: 11, blocks: 0, faceoffWins: 30, faceoffAttempts: 55 });
+    expect(t.get(2)).toMatchObject({ gp: 2, pim: 6, hits: 5, blocks: 3 });
+    expect(t.has(3)).toBe(false);
   });
 });

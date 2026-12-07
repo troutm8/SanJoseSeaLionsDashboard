@@ -8,6 +8,7 @@ import { Sparkline } from "@/components/Sparkline";
 import { TeamLogo } from "@/components/TeamLogo";
 import { finalSuffix, fmtToi, fmtYmd, num, pct3, signed } from "@/lib/format";
 import { getLatestGoalieSeason, getLatestSkaterSeason, getPlayer, getPlayerGameLog, getPlayerShotEvents, getTeam } from "@/lib/queries";
+import { RECENT_GAMES } from "@/lib/derive";
 import { TEAM_ID } from "@/lib/season";
 import { teamView } from "@/lib/views";
 
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 const height = (inches: number | null) => (inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : null);
-const POSITION: Record<string, string> = { G: "Goalie", D: "Defense", C: "Center", LW: "Left wing", RW: "Right wing", F: "Forward" };
+const POSITION: Record<string, string> = { G: "Goalie", D: "Defense", LD: "Left defense", RD: "Right defense", C: "Center", LW: "Left wing", RW: "Right wing", F: "Forward" };
 
 export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,9 +36,9 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const regularGoalieLog = log.goalie.filter((r) => r.game.gameType === 2);
   const career = player.career ?? [];
 
-  // Rolling 10-game points, for the chart.
+  // Rolling points over the last few games, for the chart.
   const pts = regularLog.map((r) => r.points ?? 0);
-  const rolling = pts.map((_, i) => pts.slice(Math.max(0, i - 9), i + 1).reduce((a, b) => a + b, 0));
+  const rolling = pts.map((_, i) => pts.slice(Math.max(0, i - RECENT_GAMES + 1), i + 1).reduce((a, b) => a + b, 0));
   const cumulative = pts.reduce<number[]>((acc, p) => [...acc, (acc[acc.length - 1] ?? 0) + p], []);
 
   return (
@@ -62,8 +63,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             {player.shootsCatches && ` · ${isGoalie ? "Catches" : "Shoots"} ${player.shootsCatches}`}
           </p>
           <p className="text-xs text-muted">
-            {[height(player.heightIn), player.weightLb ? `${player.weightLb} lb` : null, player.birthDate ? `born ${fmtYmd(player.birthDate, { month: "long", day: "numeric", year: "numeric" })}` : null, player.birthPlace].filter(Boolean).join(" · ")}
-            {player.draft ? ` · Drafted ${player.draft.year}, round ${player.draft.round}${player.draft.overallPick ? `, #${player.draft.overallPick} overall` : ""} by ${player.draft.team}` : ""}
+            {[height(player.heightIn), player.birthDate ? `born ${fmtYmd(player.birthDate, { month: "long", day: "numeric", year: "numeric" })}` : null, player.birthPlace ?? player.hometown].filter(Boolean).join(" · ")}
           </p>
         </div>
       </section>
@@ -79,11 +79,14 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
               ["+/-", signed(skaterSeason.plusMinus)],
               ["PIM", skaterSeason.pim],
               ["PPG", skaterSeason.ppGoals],
-              ["PPA", skaterSeason.ppAssists],
               ["GWG", skaterSeason.gwGoals],
               ["Shots", skaterSeason.shots],
               ["S%", num(skaterSeason.shootingPct, 1)],
-              ["SO", `${skaterSeason.shootoutGoals ?? 0}/${skaterSeason.shootoutAttempts ?? 0}`],
+              ["Hits", skaterSeason.hits],
+              ["Blocks", skaterSeason.blocks],
+              ["FO%", skaterSeason.faceoffAttempts ? num((100 * (skaterSeason.faceoffWins ?? 0)) / skaterSeason.faceoffAttempts, 1) : "—"],
+              ["TOI/GP", fmtToi(skaterSeason.toiPerGameSeconds)],
+              ["Shootout", `${skaterSeason.shootoutGoals ?? 0}/${skaterSeason.shootoutAttempts ?? 0}`],
             ].map(([k, v]) => (
               <div key={String(k)}>
                 <dt className="text-[11px] uppercase tracking-wide text-muted">{k}</dt>
@@ -96,9 +99,10 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             {[
               ["GP", goalieSeason.gamesPlayed],
               ["W-L-OTL", `${goalieSeason.wins}-${goalieSeason.losses}-${goalieSeason.otLosses}`],
+              ["SO losses", goalieSeason.soLosses],
               ["GAA", num(goalieSeason.gaa, 2)],
               ["SV%", pct3(goalieSeason.savePct)],
-              ["SO", goalieSeason.shutouts],
+              ["Shutouts", goalieSeason.shutouts],
               ["SA", goalieSeason.shotsAgainst],
               ["SV", goalieSeason.saves],
               ["GA", goalieSeason.goalsAgainst],
@@ -120,8 +124,8 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
               <p className="text-[11px] text-muted">Points, cumulative, by game</p>
             </div>
             <div className="text-brand">
-              <Sparkline values={rolling} width={280} height={48} min={0} label="Rolling 10-game points" />
-              <p className="text-[11px] text-muted">Points over the last 10 games</p>
+              <Sparkline values={rolling} width={280} height={48} min={0} label={`Rolling ${RECENT_GAMES}-game points`} />
+              <p className="text-[11px] text-muted">Points over the last {RECENT_GAMES} games</p>
             </div>
           </div>
         )}
@@ -152,6 +156,9 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                   <th className="r">+/-</th>
                   <th className="r">PIM</th>
                   <th className="r">SOG</th>
+                  <th className="r">HIT</th>
+                  <th className="r">BLK</th>
+                  <th className="r">TOI</th>
                 </tr>
               </thead>
               <tbody>
@@ -175,7 +182,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                         </span>
                       </td>
                       <td className="tabular">
-                        <span className={(mine ?? 0) > (theirs ?? 0) ? "text-win" : "text-loss"}>{(mine ?? 0) > (theirs ?? 0) ? "W" : "L"}</span> {mine}-{theirs}
+                        <span className={(mine ?? 0) > (theirs ?? 0) ? "text-win" : g.lastPeriodType === "REG" ? "text-loss" : "text-otl"}>{(mine ?? 0) > (theirs ?? 0) ? "W" : g.lastPeriodType === "REG" ? "L" : "OTL"}</span> {mine}-{theirs}
                         {finalSuffix(g.lastPeriodType)}
                       </td>
                       <td className="r tabular">{r.goals}</td>
@@ -184,6 +191,9 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                       <td className="r tabular">{signed(r.plusMinus)}</td>
                       <td className="r tabular">{r.pim}</td>
                       <td className="r tabular">{r.sog}</td>
+                      <td className="r tabular">{r.hits ?? "—"}</td>
+                      <td className="r tabular">{r.blocks ?? "—"}</td>
+                      <td className="r tabular">{fmtToi(r.toiSeconds)}</td>
                     </tr>
                   );
                 })}

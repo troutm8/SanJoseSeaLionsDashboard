@@ -125,7 +125,7 @@ export async function getPlayer(id: number) {
   return p ?? null;
 }
 
-/** A player's game-by-game line from the box scores we hold (Barracuda games only). */
+/** A player's game-by-game line from the stored box scores, preseason included. */
 export async function getPlayerGameLog(playerId: number) {
   const d = await db();
   const skater = await d
@@ -177,29 +177,36 @@ export async function getLatestTeamSeason(season = SEASON) {
   return { date: latest.date, rows };
 }
 
-/** Shots and goals across every stored game a team was in, for season shot maps. */
 /** Shot maps show shots on goal; blocked shots are stored too. */
-const ON_GOAL = ["goal", "shot-on-goal"];
+export const ON_GOAL = ["goal", "shot-on-goal"];
 
+/** Tag each event with whether its team was at home, which fixes the direction of attack. */
+function withSide<T extends { e: { teamId: number | null }; homeTeamId: number }>(rows: T[]) {
+  return rows.map(({ homeTeamId, ...r }) => ({ ...r, e: { ...r.e, shooterIsHome: r.e.teamId === homeTeamId } }));
+}
+
+/** Regular-season shots and goals for and against a team, for its season shot map. */
 export async function getTeamShotEvents(teamId = TEAM_ID) {
   const d = await db();
   return d
-    .select({ e: gameEvents, gameDate: games.gameDate })
+    .select({ e: gameEvents, gameDate: games.gameDate, homeTeamId: games.homeTeamId })
     .from(gameEvents)
     .innerJoin(games, eq(games.id, gameEvents.gameId))
-    .where(and(eq(games.gameType, 2), inArray(gameEvents.typeDescKey, ON_GOAL), or(eq(games.homeTeamId, teamId), eq(games.awayTeamId, teamId))))
-    .orderBy(games.gameDate, gameEvents.eventId);
+    .where(and(eq(games.season, SEASON), eq(games.gameType, 2), inArray(gameEvents.typeDescKey, ON_GOAL), or(eq(games.homeTeamId, teamId), eq(games.awayTeamId, teamId))))
+    .orderBy(games.gameDate, gameEvents.eventId)
+    .then(withSide);
 }
 
-/** One player's shots across stored games. */
+/** One player's regular-season shots and goals. */
 export async function getPlayerShotEvents(playerId: number) {
   const d = await db();
   return d
-    .select({ e: gameEvents, gameDate: games.gameDate })
+    .select({ e: gameEvents, gameDate: games.gameDate, homeTeamId: games.homeTeamId })
     .from(gameEvents)
     .innerJoin(games, eq(games.id, gameEvents.gameId))
-    .where(and(eq(gameEvents.player1Id, playerId), inArray(gameEvents.typeDescKey, ON_GOAL)))
-    .orderBy(games.gameDate, gameEvents.eventId);
+    .where(and(eq(gameEvents.player1Id, playerId), eq(games.season, SEASON), eq(games.gameType, 2), inArray(gameEvents.typeDescKey, ON_GOAL)))
+    .orderBy(games.gameDate, gameEvents.eventId)
+    .then(withSide);
 }
 
 /** Players linked to a team (current roster first), for the roster page. */

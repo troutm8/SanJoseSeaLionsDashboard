@@ -268,3 +268,27 @@ export function rankOf(value: number | null, all: (number | null)[], higherIsBet
   const better = vals.filter((v) => (higherIsBetter ? v > value : v < value)).length;
   return better + 1;
 }
+
+/** Per-team totals summed from stored box-score summaries, for stats the standings lack. */
+export type BoxTotals = { gp: number; pim: number; hits: number; blocks: number; faceoffWins: number; faceoffAttempts: number };
+
+export function boxTotals(games: Pick<Game, "homeTeamId" | "awayTeamId" | "summary">[]): Map<number, BoxTotals> {
+  const out = new Map<number, BoxTotals>();
+  for (const g of games) {
+    for (const [teamId, t] of [
+      [g.homeTeamId, g.summary?.home],
+      [g.awayTeamId, g.summary?.away],
+    ] as const) {
+      if (!t) continue;
+      const cur = out.get(teamId) ?? { gp: 0, pim: 0, hits: 0, blocks: 0, faceoffWins: 0, faceoffAttempts: 0 };
+      cur.gp += 1;
+      cur.pim += t.pim ?? 0;
+      cur.hits += t.hits ?? 0;
+      cur.blocks += t.blocks ?? 0;
+      cur.faceoffWins += t.faceoffWins ?? 0;
+      cur.faceoffAttempts += t.faceoffAttempts ?? 0;
+      out.set(teamId, cur);
+    }
+  }
+  return out;
+}

@@ -2,15 +2,16 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Card, Empty } from "@/components/Card";
 import { Headshot } from "@/components/Headshot";
-import { num, pct3, signed } from "@/lib/format";
+import { fmtToi, num, pct3, signed } from "@/lib/format";
 import { getLatestGoalieSeason, getLatestSkaterSeason, getTeamPlayers } from "@/lib/queries";
 import { TEAM_ABBREV, TEAM_ID } from "@/lib/season";
 
 export const metadata: Metadata = { title: "Roster" };
 
 const GROUPS: [string, (pos: string | null) => boolean][] = [
-  ["Forwards", (p) => p !== "D" && p !== "G"],
-  ["Defense", (p) => p === "D"],
+  // The PWHL lists defenders as LD and RD, and wingers as LW and RW.
+  ["Forwards", (p) => !!p && !/D$/.test(p) && p !== "G"],
+  ["Defense", (p) => !!p && /D$/.test(p)],
   ["Goalies", (p) => p === "G"],
 ];
 
@@ -56,11 +57,14 @@ export default async function RosterPage() {
                 <th className="r">+/-</th>
                 <th className="r">PIM</th>
                 <th className="r">PPG</th>
-                <th className="r">PPA</th>
                 <th className="r">SHG</th>
                 <th className="r">GWG</th>
                 <th className="r">S</th>
                 <th className="r">S%</th>
+                <th className="r">HIT</th>
+                <th className="r">BLK</th>
+                <th className="r">FO%</th>
+                <th className="r">TOI/GP</th>
               </tr>
             </thead>
             <tbody>
@@ -85,11 +89,14 @@ export default async function RosterPage() {
                     <td className="r tabular">{signed(r.plusMinus)}</td>
                     <td className="r tabular">{r.pim}</td>
                     <td className="r tabular">{r.ppGoals}</td>
-                    <td className="r tabular">{r.ppAssists}</td>
                     <td className="r tabular">{r.shGoals}</td>
                     <td className="r tabular">{r.gwGoals}</td>
                     <td className="r tabular">{r.shots}</td>
                     <td className="r tabular">{num(r.shootingPct, 1)}</td>
+                    <td className="r tabular">{r.hits ?? "—"}</td>
+                    <td className="r tabular">{r.blocks ?? "—"}</td>
+                    <td className="r tabular">{r.faceoffAttempts ? num((100 * (r.faceoffWins ?? 0)) / r.faceoffAttempts, 1) : ""}</td>
+                    <td className="r tabular">{fmtToi(r.toiPerGameSeconds)}</td>
                   </tr>
                 );
               })}
@@ -108,12 +115,13 @@ export default async function RosterPage() {
                 <th className="r">W</th>
                 <th className="r">L</th>
                 <th className="r">OTL</th>
+                <th className="r">SOL</th>
                 <th className="r">SA</th>
                 <th className="r">SV</th>
                 <th className="r">GA</th>
                 <th className="r">GAA</th>
                 <th className="r">SV%</th>
-                <th className="r">SO</th>
+                <th className="r">SHO</th>
                 <th className="r">Min</th>
               </tr>
             </thead>
@@ -133,6 +141,7 @@ export default async function RosterPage() {
                     <td className="r tabular">{r.wins}</td>
                     <td className="r tabular">{r.losses}</td>
                     <td className="r tabular">{r.otLosses}</td>
+                    <td className="r tabular">{r.soLosses}</td>
                     <td className="r tabular">{r.shotsAgainst}</td>
                     <td className="r tabular">{r.saves}</td>
                     <td className="r tabular">{r.goalsAgainst}</td>
@@ -166,8 +175,7 @@ export default async function RosterPage() {
                           {p.firstName} {p.lastName}
                         </Link>
                         <span className="block text-[11px] text-muted">
-                          {age(p.birthDate)} · {height(p.heightIn)}, {p.weightLb ?? "—"} lb · {p.shootsCatches === "L" ? "Left" : p.shootsCatches === "R" ? "Right" : "—"}
-                          {p.draft ? ` · ${p.draft.year} R${p.draft.round}${p.draft.overallPick ? ` #${p.draft.overallPick}` : ""}` : " · undrafted"}
+                          {[p.position, age(p.birthDate), height(p.heightIn), p.shootsCatches === "L" ? "Left" : p.shootsCatches === "R" ? "Right" : null, p.hometown].filter((v) => v && v !== "—").join(" · ")}
                         </span>
                       </span>
                     </li>

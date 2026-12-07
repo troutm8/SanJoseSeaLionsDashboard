@@ -7,7 +7,7 @@ import { LiveGameCard } from "@/components/LiveGameCard";
 import { ShotMap, ShotMapLegend } from "@/components/ShotMap";
 import { TeamLogo } from "@/components/TeamLogo";
 import { finalSuffix, fmtDateTime, fmtToi, fmtYmdLong, pct3, periodLabel, signed } from "@/lib/format";
-import { getGame, getTeamGames } from "@/lib/queries";
+import { ON_GOAL, getGame, getTeamGames } from "@/lib/queries";
 import { TEAM_ID, statusOf } from "@/lib/season";
 import { gameView, teamView } from "@/lib/views";
 
@@ -120,7 +120,8 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
   const loaded = game.boxscoreLoaded && skaters.length > 0;
   const summary = game.summary;
   const periods = summary?.periods ?? [];
-  const qualityShots = (teamId: number) => events.filter((e) => e.teamId === teamId && e.quality).length;
+  const shots = events.filter((e) => ON_GOAL.includes(e.typeDescKey)).map((e) => ({ ...e, shooterIsHome: e.teamId === game.homeTeamId }));
+  const qualityShots = (teamId: number) => shots.filter((e) => e.teamId === teamId && e.quality).length;
   const oppId = game.homeTeamId === TEAM_ID ? game.awayTeamId : game.homeTeamId;
 
   // Season series, for the footer.
@@ -212,7 +213,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
         <>
           <div className="grid gap-4 lg:grid-cols-3">
             <Card title="Shot map" className="lg:col-span-2">
-              <ShotMap shots={events} featuredId={featuredId} names={new Map(skaters.map((s) => [s.playerId, s.name] as [number, string]))} />
+              <ShotMap shots={shots} featuredId={featuredId} names={new Map(skaters.map((s) => [s.playerId, s.name] as [number, string]))} />
               <ShotMapLegend featuredName={(game.homeTeamId === featuredId ? game.home : game.away).commonName} opponentName={(game.homeTeamId === featuredId ? game.away : game.home).commonName} />
             </Card>
             <Card title="Team stats">

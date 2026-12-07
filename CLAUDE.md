@@ -6,7 +6,7 @@ route. Copied from `~/code/BarracudaDashboard` (AHL, same HockeyTech feed), whic
 from `~/code/SharksDashboard`; the conventions below are the same.
 
 **Being built in phases** (docs/PLAN.md section 9). Phases 0 and 1 are done: the data layer is
-PWHL throughout; Phase 2 adapted the core pages. Players, team and rankings pages come next, and the
+PWHL throughout; Phases 2 and 3 adapted the core, player and team pages. Rankings, odds and moves come next, and the
 scheduled ingest is switched off until Phase 5.
 
 - What it does and how to deploy it: [README.md](README.md).
@@ -130,9 +130,13 @@ Checked against PWHL payloads in Phase 1:
   `home_webcast`), or an empty array when nobody carries the game.
 - Preseason box scores sometimes disagree with their own play-by-play by a shot or a block.
   `check:data` warns on those and fails only on regular-season games.
-- Shot coordinates are a 600 by 300 grid. In the AHL the home team always shoots at low x; in
-  the one PWHL game checked so far that did not clearly hold. Calibrate before trusting it.
+- Shot coordinates are a 600 by 300 grid, normalized for the whole game: the away team attacks
+  +x and the home team -x in every period, with no change of ends. About 4% of shots sit in
+  the wrong zone, in runs where the scorer tagged the wrong end; `lib/rink.ts` takes a shot
+  beyond a blue line at its location and a neutral-zone shot by its team's direction.
   Player-page coordinates are a different system; ignore them.
+- Positions are LD, RD, C, LW and RW. Test for defense with `/D$/`, never `=== "D"`.
+- Some player headshot URLs 404; `Headshot` falls back to initials.
 - Transactions filter on `team_id`; `team` is silently ignored. We load the whole league's
   and map `team_name` to an id.
 - Scorebar with 0 days ahead and 0 back returns nothing. Ask for a window.
