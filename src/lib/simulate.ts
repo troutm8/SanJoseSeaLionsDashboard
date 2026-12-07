@@ -8,16 +8,25 @@ import { POINTS } from "./season";
  * zero with phantom average games so an early hot streak does not count for too much. Every simulated season
  * also jitters each team's strength, because we do not really know how good anyone is.
  */
+/**
+ * Settings, from the PWHL's three full regular seasons (2024, 2024-25, 2025-26; 282 games), checked
+ * 2026-12-06. Nothing is fitted to individual results.
+ */
 export const SIM = {
   iterations: 10_000,
-  /** Phantom games of goal differential zero. */
-  priorGames: 20,
+  /**
+   * Phantom games of goal differential zero. Per-game goal differential varies with a standard
+   * deviation of about 2.2 goals; the true spread between teams, pooled over the three seasons,
+   * about 0.43 goals a game (2025-26 alone: 0.73; 2024-25: indistinguishable from none).
+   * Noise variance over true variance is about 25 games.
+   */
+  priorGames: 25,
   /** Logit points per goal of strength gap: a one-goal edge wins about 66% of the time. */
   goalWeight: 0.65,
-  /** About a 54% win rate at home between equal teams. */
-  homeEdge: 0.16,
-  /** Share of games that go past regulation: 30 of 120 in 2025-26 (20 overtime, 10 shootout). */
-  overtimeRate: 0.25,
+  /** Home teams won 54.6% of games (154 of 282). */
+  homeEdge: 0.18,
+  /** Share of games that went past regulation: 77 of 282 (27%). */
+  overtimeRate: 0.27,
   /** Standard deviation, in goals per game, of the season-long jitter. */
   strengthNoise: 0.3,
 } as const;

@@ -131,6 +131,8 @@ test.describe("roster, players, team, moves", () => {
     await visit(page, "/moves");
     await expect(page.getByRole("heading", { name: "Roster moves", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
+    await visit(page, "/moves?team=mine");
+    await expect(page.getByText(/by the Sea Lions/)).toBeVisible();
   });
 });
 
@@ -147,6 +149,9 @@ test.describe("stats and rankings", () => {
     expect(await rows(page, "table.data").count()).toBeGreaterThanOrEqual(24);
     await expect(page.getByText(/Score out of 100/)).toBeVisible();
     await expect(page.getByText(/rest of the season played out/)).toBeVisible();
+    // Odds come one table per conference, each with a line under fourth place.
+    for (const c of ["Western", "Eastern"]) await expect(page.getByRole("heading", { name: `${c} Conference` })).toBeVisible();
+    await expect(page.locator("tr.cutline")).toHaveCount(2);
   });
 });
 

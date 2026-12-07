@@ -237,7 +237,8 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 export function powerRating(t: PowerInput): Omit<PowerRating, "rank"> {
   const gdPerGame = t.gamesPlayed ? t.goalDifferential / t.gamesPlayed : 0;
   const components = {
-    points: POWER_WEIGHTS.points * clamp01(t.pointPct),
+    // A team that has not played is average, not winless.
+    points: POWER_WEIGHTS.points * (t.gamesPlayed ? clamp01(t.pointPct) : 0.5),
     // A goal differential of +1.5 per game is elite, -1.5 is dreadful.
     goalDiff: POWER_WEIGHTS.goalDiff * clamp01((gdPerGame + 1.5) / 3),
     // Shot share between 40% and 60% covers nearly the whole league. Unknown is neutral, not zero.

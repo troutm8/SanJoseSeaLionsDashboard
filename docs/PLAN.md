@@ -411,3 +411,31 @@ tonight as a rehearsal; the real measurement is Sea Lions vs Seattle on Wednesda
   need a quarter of the most games played (and of the most faceoffs, for FO%).
 
 Checked: 67 unit tests, 18 smoke tests (the new one: defenders under Defense), `check:data` clean, every page looked at on desktop.
+
+**2026-12-06, evening. Phase 4: rankings, odds and moves.**
+
+Most of the simulation was converted in Phase 1 (3-2-1-0 outcomes, conferences, first seed,
+odds history from opening night). This phase tuned and checked it:
+
+- **Simulation settings from the PWHL's own history.** The league has three full regular
+  seasons, ids 1 (2024), 5 (2024-25) and 8 (2025-26): 282 games. Pooled, the true spread of
+  team strength is about 0.43 goals a game against per-game noise of about 2.2 goals, which
+  puts the shrinkage prior at about 25 phantom average games (was 20, carried from the AHL).
+  The seasons differ a lot: 2025-26 alone gives 9, 2024-25 shows no spread beyond noise.
+  77 of 282 games went past regulation (overtime rate 0.27, was 0.25 from one season) and home
+  teams won 54.6% (home edge 0.18 on the logit scale, was 0.16). The rankings page now says
+  the settings come from those seasons. Odds history replayed for every date.
+- **Done criterion met:** a new test simulates a 12-team, two-conference season with four
+  places each and checks that places sum to exactly four and first seeds to one per
+  conference; `check:data` checks the same of the stored odds on every date. 69 unit tests.
+- **Power rating:** a team that has not played scores as average (50) instead of ranking as
+  winless; Detroit and Vegas had not played on 2026-12-06. An early-season notice shows until
+  every team has 5 games.
+- **Odds table** split into one table per conference, sorted by playoff odds, with the
+  dashed line under fourth.
+- **Moves page:** each move shows its team (moves are league-wide since Phase 1), with an
+  All teams / Sea Lions switch. The PWHL listed no Sea Lions moves yet.
+- 18 smoke tests, now also covering the odds tables and the moves filter.
+
+Process note: running Prettier on a page reformatted it to 80 columns, since the repo has no
+Prettier config and its code runs long lines. Reverted; do not run a formatter here.

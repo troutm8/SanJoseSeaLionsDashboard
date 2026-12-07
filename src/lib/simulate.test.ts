@@ -58,6 +58,23 @@ describe("simulateSeason", () => {
     const r = simulateSeason(teams, roundRobin(10), FORMAT, opts);
     const total = r.reduce((a, t) => a + t.projectedPoints, 0);
     expect(total / 120).toBeCloseTo(3, 5);
-    expect(SIM.overtimeRate).toBe(0.25);
+    expect(SIM.overtimeRate).toBeGreaterThan(0.2);
+    expect(SIM.overtimeRate).toBeLessThan(0.35);
+  });
+
+  it("fills exactly four places and one first seed in each PWHL conference", () => {
+    const west = [1, 2, 3, 4, 5, 6].map((id) => ({ id, conference: "Western" }));
+    const east = [7, 8, 9, 10, 11, 12].map((id) => ({ id, conference: "Eastern" }));
+    const all = [...west, ...east];
+    const games: SimGame[] = [];
+    for (const h of all) for (const a of all) if (h.id !== a.id && (h.id + a.id) % 3 !== 0) games.push({ homeTeamId: h.id, awayTeamId: a.id, homeScore: null, awayScore: null, lastPeriodType: null, final: false });
+    games.push(result(1, 2, 5, 0), result(8, 7, 2, 1, "SO"));
+    const r = simulateSeason(all, games, { Western: { spots: 4 }, Eastern: { spots: 4 } }, opts);
+    for (const conf of [west, east]) {
+      const mine = r.filter((x) => conf.some((t) => t.id === x.teamId));
+      expect(mine.reduce((a, x) => a + x.madePlayoffs, 0)).toBeCloseTo(4, 10);
+      expect(mine.reduce((a, x) => a + x.firstSeed, 0)).toBeCloseTo(1, 10);
+      for (const x of mine) expect(x.firstSeed).toBeLessThanOrEqual(x.madePlayoffs);
+    }
   });
 });

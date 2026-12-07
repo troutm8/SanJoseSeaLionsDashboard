@@ -141,3 +141,10 @@ describe("boxTotals", () => {
     expect(t.has(3)).toBe(false);
   });
 });
+
+describe("powerRating before a team has played", () => {
+  it("scores it as average on every component", () => {
+    const r = powerRating({ teamId: 1, gamesPlayed: 0, pointPct: 0, goalDifferential: 0, shotShare: null, recentPoints: 0, recentGames: 0 });
+    expect(r.score).toBeCloseTo(50, 5);
+  });
+});

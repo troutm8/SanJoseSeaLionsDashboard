@@ -6,7 +6,7 @@ route. Copied from `~/code/BarracudaDashboard` (AHL, same HockeyTech feed), whic
 from `~/code/SharksDashboard`; the conventions below are the same.
 
 **Being built in phases** (docs/PLAN.md section 9). Phases 0 and 1 are done: the data layer is
-PWHL throughout; Phases 2 and 3 adapted the core, player and team pages. Rankings, odds and moves come next, and the
+PWHL throughout; Phases 2 to 4 adapted every page. Deploying comes next (Phase 5), and the
 scheduled ingest is switched off until Phase 5.
 
 - What it does and how to deploy it: [README.md](README.md).
@@ -100,6 +100,8 @@ from the last `pnpm build`).
 - **Dates.** `games.gameDate` is the feed's date, local to the venue; times are UTC and rendered
   in `DISPLAY_TZ`. "Today" is the Pacific date (`todayPacific`).
 - Plain Tailwind. Tables use `class="data"`; the Sea Lions row gets `class="featured"`.
+- **No formatter is configured.** Lines run long (up to about 200 columns). Do not run Prettier;
+  it rewraps whole files to 80 columns.
 - Colors come from the logo: navy `#0a233e` (`brand-deep`, the header), blue `#2a72b9`
   (`brand`, links and the featured team), orange `#f78f25` (`accent`, cut lines and stars).
 
