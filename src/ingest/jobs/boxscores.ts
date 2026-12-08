@@ -120,13 +120,25 @@ export function rinkCoords(x: number | null, y: number | null): { x: number | nu
   return { x: Math.round((x - 300) / 3), y: Math.round(((150 - y) * 85) / 300) };
 }
 
+/**
+ * Play-by-play period ids are "1" to "3" for regulation. Overtime is "4" on shots but "OT1" on
+ * blocked shots; a later overtime is "OT2" and so on, and the shootout "SO".
+ */
+export function periodNumber(id: string): number {
+  if (/^\d+$/.test(id)) return Number(id);
+  const ot = /^OT(\d*)$/i.exec(id);
+  if (ot) return 3 + Number(ot[1] || 1);
+  if (/^SO$/i.test(id)) return 5;
+  throw new Error(`unknown period id ${JSON.stringify(id)}`);
+}
+
 export function eventRow(gameId: number, eventId: number, e: ht.PbpShot) {
   const blocked = e.event === "blocked_shot";
   const d = e.details;
   return {
     gameId,
     eventId,
-    period: Number(d.period.id),
+    period: periodNumber(d.period.id),
     timeInPeriod: d.time,
     typeDescKey: blocked ? "blocked-shot" : e.details.isGoal ? "goal" : "shot-on-goal",
     teamId: d.shooterTeamId,

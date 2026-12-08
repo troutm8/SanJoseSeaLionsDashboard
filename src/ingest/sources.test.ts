@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { careerOf } from "./jobs/roster";
-import { decisionOf, eventRow, rinkCoords, summaryOf } from "./jobs/boxscores";
+import { decisionOf, eventRow, periodNumber, rinkCoords, summaryOf } from "./jobs/boxscores";
 import { shotTotals } from "./jobs/standings";
 import { gameTypeOf } from "@/lib/season";
 import * as ht from "./sources/hockeytech";
@@ -216,5 +216,12 @@ describe("seasons and team shots", () => {
     const t = shotTotals([g({}), g({ homeTeamId: 2, awayTeamId: 13, homeSog: 30, awaySog: 20 }), g({ gameType: 1 }), g({ gameState: "FUT" }), g({ homeSog: null })]);
     expect(t.get(13)).toEqual({ for: 52, against: 53 });
     expect(t.get(2)).toEqual({ for: 53, against: 52 });
+  });
+});
+
+describe("periodNumber", () => {
+  it("reads regulation, overtime in both spellings, and the shootout", () => {
+    expect(["1", "3", "4", "OT1", "OT2", "SO"].map(periodNumber)).toEqual([1, 3, 4, 4, 5, 5]);
+    expect(() => periodNumber("X")).toThrow(/unknown period/);
   });
 });
