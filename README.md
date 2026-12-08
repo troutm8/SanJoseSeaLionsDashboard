@@ -5,7 +5,8 @@ live score, the schedule and results, league scores, conference standings with t
 line, roster and player pages with game logs and shot maps, roster moves, team stats with
 league ranks, league leaders, computed power rankings and simulated playoff odds.
 
-**Status: being built.** Plan, data-source notes and the build log:
+**Live at https://sealions-dashboard.vercel.app** since 2026-12-07. Plan, data-source notes
+and the build log:
 [docs/PLAN.md](docs/PLAN.md). Working notes for the next session: [CLAUDE.md](CLAUDE.md).
 
 ## How it works

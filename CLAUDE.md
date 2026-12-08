@@ -5,9 +5,10 @@ App Router, Postgres via Drizzle, server-rendered from the database, live overla
 route. Copied from `~/code/BarracudaDashboard` (AHL, same HockeyTech feed), which was built
 from `~/code/SharksDashboard`; the conventions below are the same.
 
-**Being built in phases** (docs/PLAN.md section 9). Phases 0 and 1 are done: the data layer is
-PWHL throughout; Phases 2 to 4 adapted every page. Deploying comes next (Phase 5), and the
-scheduled ingest is switched off until Phase 5.
+**Live at https://sealions-dashboard.vercel.app** (Vercel project `sealions-dashboard`, functions
+in cle1; Neon project `sealions-dashboard` in us-east-2). Built in phases (docs/PLAN.md section 9);
+Phases 0 to 5 are done. Next: the playoff bracket (Phase 6) by late April. GitHub Actions runs
+the scheduled ingest against Neon; with `DATABASE_URL` in `.env`, local commands use Neon too.
 
 - What it does and how to deploy it: [README.md](README.md).
 - Why it is built this way and what has been done so far: the build log at the end of
@@ -127,6 +128,8 @@ Checked against PWHL payloads in Phase 1:
   `standard` (hits, blocks, faceoffs, ice time). Ingest fetches both and merges by player.
 - Rosters give height as `5'5"` and a hometown; there is no weight. Player pages give the
   birthplace. `draftInfo` is empty even for drafted players.
+- Play-by-play period ids are "1" to "4" on shots but "OT1" on blocked shots in overtime;
+  `periodNumber` in `jobs/boxscores.ts` reads both.
 - Status text for overtime reads "Final OT" (schedule) and "Final 1st OT" (scorebar).
 - The schedule's `broadcasters` is an object of lists (`home_video`, `home_video_fr`,
   `home_webcast`), or an empty array when nobody carries the game.

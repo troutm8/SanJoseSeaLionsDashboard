@@ -458,3 +458,25 @@ the summary, 91 to the scorebar.
 
 Still to do: the real measurement, Sea Lions vs Seattle, Wednesday 2026-12-09, against the
 deployed site.
+
+**2026-12-07, evening. Phase 5: deployed.**
+
+- **Neon** project `sealions-dashboard` in us-east-2, pooled connection string in `.env`
+  (gitignored), the GitHub secret and Vercel (production and preview). Migrated from here.
+- **Backfill** run from GitHub Actions (workflow_dispatch, job `backfill`): 192 games, 586
+  rows in 1m36s. The feed answers from GitHub's runners as it does from here.
+- **Bug found by the first check against Neon:** game 370 (Detroit at Vegas, the season's first
+  overtime with a blocked shot in it) had no box score. Blocked shots carry period id "OT1"
+  where shots carry "4"; `Number("OT1")` gave NaN and the insert failed. `periodNumber` reads
+  both, plus "OT2" and "SO", and throws on anything else. Reloaded; `check:data` is clean
+  (0 standings mismatches, 0 game problems, 0 odds problems). 70 unit tests.
+- **Vercel** project `sealions-dashboard`, connected to the repository, so a push to `main`
+  deploys. `x-vercel-id` reads `sfo1::cle1`: functions run in cle1 beside Neon. Pages render
+  in about 0.2 s.
+- **Ingest schedule** back on: nightly at 11:17 UTC and every 15 minutes from 17:00 to 07:45
+  UTC (9 AM to midnight Pacific).
+- **Verified:** every route returns 200 on production; desktop and phone screenshots of every
+  page checked; CI's smoke tests pass against Neon. The first CI run failed only because it
+  ran while the backfill was still loading.
+
+Still to do: the live latency measurement, Sea Lions vs Seattle, Wednesday 2026-12-09.
