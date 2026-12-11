@@ -57,7 +57,8 @@ jobs:
               teams|schedule|scores|standings|boxscores|roster|transactions|stats|odds|today|nightly|backfill) ;;
               *) echo "::error::unknown job: $INPUT_JOB"; exit 1 ;;
             esac
-            if ! printf '%s' "$INPUT_ARGS" | grep -Eq '^[A-Za-z0-9 =:._-]*$'; then
+            SAFE='^[A-Za-z0-9 =:._-]*$'
+            if ! [[ "$INPUT_ARGS" =~ $SAFE ]]; then
               echo "::error::args may contain only letters, digits, spaces and = : . _ -"; exit 1
             fi
             echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT"
