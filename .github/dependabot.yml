@@ -1,0 +1,8 @@
+# Security updates are switched on in the repository settings; this file adds a weekly check
+# for the GitHub Actions the workflows use. npm version bumps are left to security updates only.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

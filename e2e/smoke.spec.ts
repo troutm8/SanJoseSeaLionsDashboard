@@ -171,3 +171,24 @@ test.describe("freshness", () => {
     }
   });
 });
+
+test.describe("security", () => {
+  test("pages send the security headers and do not advertise Next.js", async ({ request }) => {
+    const res = await request.get("/");
+    const h = res.headers();
+    expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(h["x-content-type-options"]).toBe("nosniff");
+    expect(h["x-frame-options"]).toBe("DENY");
+    expect(h["referrer-policy"]).toBeTruthy();
+    expect(h["x-powered-by"]).toBeUndefined();
+  });
+
+  test("the live endpoint answers only for stored games", async ({ request }) => {
+    for (const id of ["99999999", "1234567890123", "abc", "-1"]) {
+      const res = await request.get(`/api/live?game=${id}`);
+      expect(res.status(), id).toBe(404);
+    }
+    const ok = await request.get("/api/live?game=368");
+    expect(ok.status()).toBe(200);
+  });
+});

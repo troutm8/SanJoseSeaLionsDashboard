@@ -103,6 +103,11 @@ from the last `pnpm build`).
 - Plain Tailwind. Tables use `class="data"`; the Sea Lions row gets `class="featured"`.
 - **No formatter is configured.** Lines run long (up to about 200 columns). Do not run Prettier;
   it rewraps whole files to 80 columns.
+- **Security** (review of 2026-12-11, build log): security headers and the content security
+  policy live in `next.config.ts`. A new image or script host must be added to the policy, or
+  the browser blocks it. `/api/live?game=` answers only for game ids in the database. The
+  ingest workflow passes form inputs through environment variables, never `${{ }}` inside a
+  script. No `next/image`: the optimizer is off.
 - Colors come from the logo: navy `#0a233e` (`brand-deep`, the header), blue `#2a72b9`
   (`brand`, links and the featured team), orange `#f78f25` (`accent`, cut lines and stars).
 

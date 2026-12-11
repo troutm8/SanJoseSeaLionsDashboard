@@ -85,6 +85,13 @@ export async function getAllFinals(season = SEASON): Promise<Game[]> {
     .orderBy(games.gameDate, games.startTimeUtc);
 }
 
+/** Whether a game id is one we have stored; the live route asks the feed about no others. */
+export async function isKnownGame(id: number): Promise<boolean> {
+  const d = await db();
+  const [g] = await d.select({ id: games.id }).from(games).where(eq(games.id, id)).limit(1);
+  return g != null;
+}
+
 export async function getGame(id: number) {
   const d = await db();
   const [g] = await d.select().from(games).where(eq(games.id, id));

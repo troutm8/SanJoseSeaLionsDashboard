@@ -21,6 +21,9 @@ concurrency:
   group: ingest
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   ingest:
     runs-on: ubuntu-latest
@@ -39,16 +42,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Apply migrations
         run: pnpm db:migrate
+      # Form inputs reach the shell only through environment variables, never pasted into the
+      # script, and the job must be one of the known names.
       - name: Pick job
         id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ github.event.inputs.job }}
+          INPUT_ARGS: ${{ github.event.inputs.args }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "job=${{ github.event.inputs.job }}" >> "$GITHUB_OUTPUT"
-            echo "args=${{ github.event.inputs.args }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "17 11 * * *" ]; then
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            case "$INPUT_JOB" in
+              teams|schedule|scores|standings|boxscores|roster|transactions|stats|odds|today|nightly|backfill) ;;
+              *) echo "::error::unknown job: $INPUT_JOB"; exit 1 ;;
+            esac
+            if ! printf '%s' "$INPUT_ARGS" | grep -Eq '^[A-Za-z0-9 =:._-]*$'; then
+              echo "::error::args may contain only letters, digits, spaces and = : . _ -"; exit 1
+            fi
+            echo "job=$INPUT_JOB" >> "$GITHUB_OUTPUT"
+            echo "args=$INPUT_ARGS" >> "$GITHUB_OUTPUT"
+          elif [ "$SCHEDULE" = "17 11 * * *" ]; then
             echo "job=nightly" >> "$GITHUB_OUTPUT"
           else
             echo "job=today" >> "$GITHUB_OUTPUT"
           fi
       - name: Run ingest
-        run: pnpm ingest ${{ steps.pick.outputs.job }} ${{ steps.pick.outputs.args }}
+        env:
+          JOB: ${{ steps.pick.outputs.job }}
+          ARGS: ${{ steps.pick.outputs.args }}
+        # ARGS is unquoted on purpose: it holds several flags, already limited to safe characters.
+        run: pnpm ingest "$JOB" $ARGS

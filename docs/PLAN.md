@@ -480,3 +480,35 @@ deployed site.
   ran while the backfill was still loading.
 
 Still to do: the live latency measurement, Sea Lions vs Seattle, Wednesday 2026-12-09.
+
+**2026-12-11. Security review and hardening.**
+
+The site has no accounts, takes no input but URL options and holds nothing private, so the
+review found nothing serious. Checked and fine: every query is parameterized by Drizzle and
+URL options are validated or chosen from fixed lists; React escapes all output, no raw HTML is
+inserted and no link takes its address from feed data; no secret is in git history (secret
+scanning and push protection are on); HSTS is on. Changes:
+
+- **Next.js 15.5.28 → 15.5.29** for three moderate advisories (none reachable here: no
+  `next/image`, no Edge routes, no cookies, not self-hosted). PostCSS is overridden to `^8.5.23`
+  in `package.json` (`pnpm.overrides`): Next.js bundles 8.4.31, flagged high for source-map
+  file reads, though it only ever processes our own stylesheet at build time. One moderate
+  remains in `drizzle-kit`'s old esbuild, a local development tool that is never deployed.
+- **`/api/live?game=`** answers only for game ids in the database (`isKnownGame`), so it can
+  no longer be used to make the feed answer for arbitrary ids, which could have got Vercel's
+  servers throttled. Errors return "feed unavailable" and are logged on the server.
+- **Security headers** on every response: a content security policy (own origin, plus images
+  from `assets.leaguestat.com`; `frame-ancestors 'none'`), `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; `X-Powered-By` removed. Every
+  main page loaded in Chromium with no policy violations or broken images.
+- **Ingest workflow:** form inputs reach the shell only through environment variables; the job
+  must be a known name and the extra flags may use only letters, digits, spaces and `=:._-`.
+  Both workflows declare `permissions: contents: read`.
+- **Dependabot** alerts and security updates switched on for the repository;
+  `.github/dependabot.yml` checks the workflows' actions weekly.
+- **Image optimizer off** (`images.unoptimized`), and the unused `remotePatterns` removed.
+- Two new smoke tests (headers; the live endpoint refusing unknown ids): 20 pass.
+
+Not done, by choice: the web app still connects to Neon as `neondb_owner`. A read-only role
+for Vercel would keep a future bug or a leaked Vercel setting from changing data; it needs a
+new connection string from the Neon console.
