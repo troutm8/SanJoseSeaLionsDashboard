@@ -503,7 +503,10 @@ scanning and push protection are on); HSTS is on. Changes:
   main page loaded in Chromium with no policy violations or broken images.
 - **Ingest workflow:** form inputs reach the shell only through environment variables; the job
   must be a known name and the extra flags may use only letters, digits, spaces and `=:._-`.
-  Both workflows declare `permissions: contents: read`.
+  Both workflows declare `permissions: contents: read`. The first version checked the flags
+  with `grep`, which refused an empty value (no input line, so no match) and broke every manual
+  run; it now uses bash's `[[ =~ ]]`. Verified on GitHub: `today` and `boxscores --game 370`
+  run; a job named `today;id` and flags `$(id)` are refused before anything runs.
 - **Dependabot** alerts and security updates switched on for the repository;
   `.github/dependabot.yml` checks the workflows' actions weekly.
 - **Image optimizer off** (`images.unoptimized`), and the unused `remotePatterns` removed.
