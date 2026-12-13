@@ -515,3 +515,13 @@ scanning and push protection are on); HSTS is on. Changes:
 Not done, by choice: the web app still connects to Neon as `neondb_owner`. A read-only role
 for Vercel would keep a future bug or a leaked Vercel setting from changing data; it needs a
 new connection string from the Neon console.
+
+**2026-12-12. Secret scanning alert on the bootstrap fixture.**
+
+GitHub's secret scanning flagged a Google API key on line 1 of
+`src/ingest/fixtures/bootstrap.txt` (added in Phase 1). It is not ours: it is the
+`firebaseApiKey` that HockeyTech's public bootstrap feed returns to every caller, saved with
+the rest of the reply. Nothing here reads it (`bootstrapSchema` takes only the season,
+divisions and teams), so there is nothing to rotate. The field is now removed from the
+fixture; the rest of the file is unchanged. The alert is to be dismissed on GitHub as used in
+tests. When re-saving a fixture, strip any field that looks like a key.
