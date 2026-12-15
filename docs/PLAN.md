@@ -498,8 +498,9 @@ scanning and push protection are on); HSTS is on. Changes:
   no longer be used to make the feed answer for arbitrary ids, which could have got Vercel's
   servers throttled. Errors return "feed unavailable" and are logged on the server.
 - **Security headers** on every response: a content security policy (own origin, plus images
-  from `assets.leaguestat.com`; `frame-ancestors 'none'`), `X-Content-Type-Options`,
-  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; `X-Powered-By` removed. Every
+  from `assets.leaguestat.com`; `frame-ancestors` limited to the iPad wall dashboard at
+  `ipad-dashboard-khaki.vercel.app`, so no other site can frame it), `X-Content-Type-Options`,
+  `Referrer-Policy`, `Permissions-Policy`; `X-Frame-Options` and `X-Powered-By` removed. Every
   main page loaded in Chromium with no policy violations or broken images.
 - **Ingest workflow:** form inputs reach the shell only through environment variables; the job
   must be a known name and the extra flags may use only letters, digits, spaces and `=:._-`.

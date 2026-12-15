@@ -176,9 +176,10 @@ test.describe("security", () => {
   test("pages send the security headers and do not advertise Next.js", async ({ request }) => {
     const res = await request.get("/");
     const h = res.headers();
-    expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(h["content-security-policy"]).toContain("frame-ancestors https://ipad-dashboard-khaki.vercel.app");
     expect(h["x-content-type-options"]).toBe("nosniff");
-    expect(h["x-frame-options"]).toBe("DENY");
+    // frame-ancestors governs framing; X-Frame-Options cannot allow one site, so it is left off.
+    expect(h["x-frame-options"]).toBeUndefined();
     expect(h["referrer-policy"]).toBeTruthy();
     expect(h["x-powered-by"]).toBeUndefined();
   });
