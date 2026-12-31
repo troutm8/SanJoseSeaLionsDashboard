@@ -526,3 +526,15 @@ the rest of the reply. Nothing here reads it (`bootstrapSchema` takes only the s
 divisions and teams), so there is nothing to rotate. The field is now removed from the
 fixture; the rest of the file is unchanged. The alert is to be dismissed on GitHub as used in
 tests. When re-saving a fixture, strip any field that looks like a key.
+
+**2026-12-31. Dependabot lockfiles failed `pnpm install` on Vercel.**
+
+Preview deployments for both open Dependabot pull requests (semver, vite) failed with
+`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. Dependabot runs a pnpm newer than 10, and pnpm 11 and
+later no longer read the `pnpm` field in `package.json`, so its lockfiles came out without the
+postcss override; pnpm 10 on Vercel and in CI then refused the frozen install. Merging one
+with the check skipped would also have put Next.js back on postcss 8.4.31. The override and
+the esbuild build permission now live in `pnpm-workspace.yaml`, which pnpm 10, 11 and 12 all
+read (checked: each leaves the lockfile unchanged). The esbuild permission is written twice,
+as `onlyBuiltDependencies` for 10 and `allowBuilds` for 11 and later. After this is merged,
+comment `@dependabot recreate` on the open pull requests to have their lockfiles rebuilt.
