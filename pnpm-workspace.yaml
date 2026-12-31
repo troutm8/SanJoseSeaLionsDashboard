@@ -1,0 +1,11 @@
+# pnpm settings live here, not in package.json: pnpm 11 and later ignore the "pnpm" field
+# there, and Dependabot runs a newer pnpm than the 10 that CI and Vercel use. With the override
+# in package.json, Dependabot wrote lockfiles without it and every frozen install then failed.
+overrides:
+  postcss: ^8.5.23
+
+# esbuild's build script, which tsx and vitest need. pnpm 10 reads the first key, 11+ the second.
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true

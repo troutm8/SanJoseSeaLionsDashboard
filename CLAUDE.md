@@ -29,8 +29,9 @@ pnpm dev                       # http://localhost:3000
 Things that will otherwise cost an hour:
 
 - **pnpm must be 10.** CI pins it and the lockfile is v9.
-- **`package.json` allows esbuild's build script** via `pnpm.onlyBuiltDependencies`; tsx and
-  vitest need it.
+- **pnpm settings are in `pnpm-workspace.yaml`**, not `package.json`: the postcss override and
+  the permission for esbuild's build script, which tsx and vitest need. pnpm 11 and later
+  ignore the `pnpm` field in `package.json`, and Dependabot runs a newer pnpm than 10.
 - **PGlite is single-process.** With no `DATABASE_URL`, the database is `.data/pglite` and one
   process may open it. Stop `pnpm dev` before running an ingest. A server started with
   `pnpm start` shows up as `next-server`, not `next start`; find it with
